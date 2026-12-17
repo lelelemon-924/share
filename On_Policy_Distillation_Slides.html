@@ -1,0 +1,2578 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>On-Policy Distillation｜组会分享</title>
+  <style>
+    :root {
+      --brand: #07c160;
+      --brand-dark: #07934a;
+      --brand-deep: #175c3a;
+      --brand-soft: #eaf9f1;
+      --brand-pale: #f5fcf8;
+      --ink: #1f2d27;
+      --muted: #63756c;
+      --line: #d9ebe1;
+      --white: #ffffff;
+      --orange: #e68a2e;
+      --red: #d9535f;
+      --blue: #4f86b7;
+      --max-width: 1080px;
+      --mono: "JetBrains Mono", "Fira Code", Consolas, monospace;
+      --serif: "Cambria Math", "STIX Two Math", "Times New Roman", Georgia, serif;
+    }
+
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+
+    body {
+      margin: 0;
+      color: var(--ink);
+      background: var(--white);
+      font-family: "Noto Sans CJK SC", "PingFang SC", "Microsoft YaHei", sans-serif;
+      font-size: 17px;
+      line-height: 1.74;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    a { color: inherit; text-decoration: none; }
+    svg, img { max-width: 100%; height: auto; display: block; }
+
+    .page {
+      width: min(var(--max-width), calc(100% - 44px));
+      margin: 0 auto;
+    }
+
+    /* Sticky Top Nav */
+    .topnav {
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      background: rgba(255, 255, 255, 0.95);
+      backdrop-filter: blur(8px);
+      border-bottom: 1px solid var(--line);
+    }
+    .topnav-inner {
+      width: min(var(--max-width), calc(100% - 44px));
+      margin: 0 auto;
+      height: 50px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+    }
+    .nav-links {
+      display: flex;
+      gap: 6px;
+      overflow-x: auto;
+      scrollbar-width: none;
+    }
+    .nav-links::-webkit-scrollbar { display: none; }
+    .nav-link {
+      white-space: nowrap;
+      padding: 4px 11px;
+      border-radius: 5px;
+      font-size: 13.5px;
+      font-weight: 600;
+      color: var(--muted);
+      transition: all 0.15s ease;
+    }
+    .nav-link:hover,
+    .nav-link.active {
+      color: var(--brand-deep);
+      background: var(--brand-soft);
+    }
+
+    /* Hero */
+    .hero {
+      padding: 52px 0 34px;
+      border-bottom: 1px solid var(--line);
+    }
+    h1 {
+      margin: 0 0 10px;
+      font-size: clamp(34px, 4.8vw, 46px);
+      line-height: 1.2;
+      letter-spacing: -0.02em;
+    }
+    .hero-subtitle {
+      margin: 0;
+      max-width: 760px;
+      color: var(--muted);
+      font-size: 16.5px;
+    }
+
+    main { padding: 4px 0 64px; }
+
+    /* Sections & Subsections */
+    .section {
+      padding: 56px 0 22px;
+      scroll-margin-top: 58px;
+    }
+    .section-head {
+      display: grid;
+      grid-template-columns: 52px 1fr;
+      gap: 16px;
+      align-items: start;
+      margin-bottom: 28px;
+      padding-bottom: 14px;
+      border-bottom: 2px solid var(--brand);
+    }
+    .section-no {
+      color: var(--brand);
+      padding-top: 7px;
+      font-size: 20px;
+      font-weight: 800;
+      line-height: 1;
+    }
+    .subsection {
+      padding: 34px 0 8px;
+      scroll-margin-top: 58px;
+    }
+    .subsection + .subsection { margin-top: 10px; }
+    .subsection-head {
+      display: grid;
+      grid-template-columns: 52px 1fr;
+      gap: 16px;
+      align-items: start;
+      margin-bottom: 20px;
+      padding-bottom: 11px;
+      border-bottom: 1px solid var(--line);
+    }
+    .subsection-no {
+      padding-top: 7px;
+      color: var(--brand-dark);
+      font-size: 17px;
+      font-weight: 800;
+      line-height: 1;
+    }
+
+    h2 {
+      margin: 0;
+      font-size: clamp(24px, 2.9vw, 31px);
+      line-height: 1.35;
+      letter-spacing: -0.01em;
+    }
+    .subsection-head h2 {
+      font-size: clamp(21px, 2.4vw, 26px);
+    }
+    h3 {
+      margin: 0 0 10px;
+      color: var(--brand-deep);
+      font-size: 19px;
+    }
+    h4 {
+      margin: 0 0 8px;
+      font-size: 16px;
+    }
+    p { margin: 8px 0; }
+    ul { margin: 8px 0 0; padding-left: 1.25em; }
+    li + li { margin-top: 6px; }
+
+    /* Grids & Cards */
+    .grid-2, .grid-3 { display: grid; gap: 18px; }
+    .grid-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .grid-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+
+    .card {
+      padding: 20px 22px;
+      background: var(--white);
+      border: 1px solid var(--line);
+      border-radius: 7px;
+    }
+    .card.accent { border-top: 4px solid var(--brand); }
+    .card p { font-size: 15.5px; }
+
+    .tag {
+      display: inline-block;
+      margin-bottom: 10px;
+      padding: 2px 8px;
+      color: var(--brand-dark);
+      background: var(--white);
+      border: 1px solid var(--line);
+      border-radius: 4px;
+      font-size: 12.5px;
+      font-weight: 700;
+    }
+
+    .mono {
+      font-family: var(--mono);
+      font-size: 0.88em;
+      color: var(--brand-deep);
+      background: var(--brand-pale);
+      padding: 1px 5px;
+      border-radius: 4px;
+      white-space: nowrap;
+    }
+    .m { font-family: var(--serif); font-style: italic; }
+
+    /* Timeline Spine */
+    .work-outline {
+      position: relative;
+      margin: 6px 0 0 12px;
+      padding-left: 34px;
+      border-left: 2px solid #b9dfc9;
+    }
+    .work-item {
+      position: relative;
+      padding: 0 0 26px;
+    }
+    .work-item:last-child { padding-bottom: 0; }
+    .work-item::before {
+      content: "";
+      position: absolute;
+      left: -42px;
+      top: 7px;
+      width: 14px;
+      height: 14px;
+      background: var(--white);
+      border: 3px solid var(--brand);
+      border-radius: 50%;
+    }
+    .work-item h3 { margin-bottom: 5px; }
+    .work-item p { color: var(--muted); margin: 0; font-size: 15.5px; }
+
+    /* Callout */
+    .callout {
+      margin-top: 20px;
+      padding: 14px 18px;
+      color: var(--brand-deep);
+      background: var(--brand-pale);
+      border-left: 4px solid var(--brand);
+      border-radius: 0 7px 7px 0;
+      font-weight: 650;
+      font-size: 16px;
+    }
+
+    /* Math Box */
+    .math-card {
+      margin-top: 16px;
+      padding: 16px 20px;
+      background: #fbfdfc;
+      border: 1px solid var(--line);
+      border-left: 4px solid var(--brand);
+      border-radius: 7px;
+    }
+    .math-eq {
+      font-family: var(--serif);
+      font-size: 19px;
+      color: #1c2e3e;
+      line-height: 1.6;
+      padding: 2px 0;
+      overflow-x: auto;
+      text-align: center;
+    }
+    .math-note {
+      margin-top: 8px;
+      font-size: 14.5px;
+      color: var(--muted);
+      text-align: center;
+    }
+    .frac {
+      display: inline-flex;
+      flex-direction: column;
+      vertical-align: middle;
+      text-align: center;
+      font-size: 0.88em;
+      line-height: 1.15;
+      margin: 0 4px;
+    }
+    .frac > span:first-child {
+      border-bottom: 1.2px solid #1c2e3e;
+      padding: 0 5px 2px;
+    }
+    .frac > span:last-child { padding: 2px 5px 0; }
+    .math-eq + .math-eq {
+      margin-top: 8px;
+      padding-top: 8px;
+      border-top: 1px dashed #d6e8dd;
+    }
+    .eq-sub {
+      margin: 7px 0;
+      padding: 7px 9px;
+      background: #f8fbf9;
+      border: 1px solid #e1ede6;
+      border-radius: 5px;
+      font-family: var(--serif);
+      font-size: 14.6px;
+      color: #1c2e3e;
+      line-height: 1.5;
+      overflow-x: auto;
+      text-align: center;
+    }
+    .approx-steps {
+      display: grid;
+      gap: 11px;
+      margin-top: 10px;
+    }
+    .approx-step {
+      padding: 10px 12px;
+      background: #fbfdfc;
+      border: 1px solid #e3eee7;
+      border-radius: 6px;
+    }
+    .approx-step-title {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 14.8px;
+      font-weight: 800;
+      color: var(--brand-deep);
+      margin-bottom: 4px;
+    }
+    .approx-step p {
+      margin: 4px 0 0;
+      font-size: 14.3px;
+      color: #465a50;
+      line-height: 1.62;
+    }
+    .pitfall-box {
+      margin-top: 11px;
+      padding: 9px 12px;
+      background: #fff9f2;
+      border: 1px solid #edd2b4;
+      border-left: 3.5px solid var(--orange);
+      border-radius: 5px;
+      font-size: 13.8px;
+      color: #704919;
+      line-height: 1.58;
+    }
+    .pitfall-box strong { color: #8c4f0a; }
+    .note-box {
+      margin-top: 11px;
+      padding: 9px 12px;
+      background: #f3f8fc;
+      border: 1px solid #cfe0ee;
+      border-left: 3.5px solid var(--blue);
+      border-radius: 5px;
+      font-size: 13.8px;
+      color: #2f4f6b;
+      line-height: 1.58;
+    }
+    .note-box strong { color: #244a6b; }
+    .formula-cmp {
+      margin-top: 18px;
+      border: 1px solid var(--line);
+      border-radius: 7px;
+      overflow: hidden;
+      background: var(--white);
+    }
+    .formula-cmp-head {
+      padding: 10px 18px;
+      background: var(--brand-pale);
+      border-bottom: 1px solid var(--line);
+      font-size: 14.5px;
+      font-weight: 800;
+      color: var(--brand-deep);
+    }
+    .formula-cmp-body {
+      padding: 14px 18px 16px;
+      display: grid;
+      gap: 10px;
+    }
+    .formula-row {
+      display: grid;
+      grid-template-columns: 104px minmax(0, 1fr);
+      gap: 14px;
+      align-items: center;
+      padding: 11px 14px;
+      border: 1px solid #dfe9e3;
+      border-radius: 6px;
+      background: #fbfdfc;
+    }
+    .formula-row.is-opd {
+      background: #f4fcf7;
+      border-color: #9fd8b9;
+    }
+    .formula-badge {
+      display: inline-block;
+      text-align: center;
+      padding: 4px 8px;
+      border-radius: 5px;
+      font-size: 13px;
+      font-weight: 800;
+      white-space: nowrap;
+    }
+    .formula-badge.is-grpo {
+      color: #2f628c;
+      background: #eaf3fa;
+      border: 1px solid #bfd6ea;
+    }
+    .formula-badge.is-opd {
+      color: var(--brand-deep);
+      background: var(--brand-soft);
+      border: 1px solid #9fd8b9;
+    }
+    .formula-expr {
+      font-family: var(--serif);
+      font-size: 16.5px;
+      color: #1c2e3e;
+      line-height: 1.55;
+      overflow-x: auto;
+    }
+    .formula-def {
+      display: block;
+      margin-top: 5px;
+      font-family: "Noto Sans CJK SC", "PingFang SC", "Microsoft YaHei", sans-serif;
+      font-size: 13.8px;
+      color: var(--muted);
+    }
+    .eq-same {
+      display: inline-block;
+      padding: 1px 6px;
+      border-radius: 4px;
+      background: rgba(140, 165, 152, 0.12);
+      border: 1px dashed #b9cfc2;
+    }
+    .eq-diff-grpo {
+      padding: 1px 5px;
+      border-radius: 4px;
+      background: #e3f0fb;
+      color: #20527c;
+      font-weight: 700;
+    }
+    .eq-diff-opd {
+      padding: 1px 5px;
+      border-radius: 4px;
+      background: #d8f5e5;
+      color: #125634;
+      font-weight: 700;
+    }
+    .formula-takeaways {
+      display: grid;
+      gap: 7px;
+      margin-top: 2px;
+      padding-top: 10px;
+      border-top: 1px dashed #d6e8dd;
+      font-size: 14.3px;
+      color: #3d5248;
+      line-height: 1.6;
+    }
+    .formula-takeaways strong { color: var(--brand-deep); }
+
+    /* Figures */
+    .figure {
+      margin: 18px 0 0;
+      overflow: hidden;
+      background: var(--white);
+      border: 1px solid var(--line);
+      border-radius: 7px;
+    }
+    .figure-inner { padding: 18px 20px 14px; }
+    .figure-title {
+      font-size: 15px;
+      font-weight: 800;
+      color: var(--brand-deep);
+      margin: 0 0 8px;
+    }
+    .figure figcaption {
+      padding: 12px 20px;
+      color: var(--muted);
+      background: #fbfefc;
+      border-top: 1px solid var(--line);
+      font-size: 14.5px;
+    }
+    .figure figcaption strong { color: var(--brand-deep); }
+
+    .chart-legend {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px 18px;
+      font-size: 13px;
+      color: #465a50;
+      margin-bottom: 8px;
+    }
+    .chart-legend span { display: inline-flex; align-items: center; gap: 6px; }
+    .chart-legend i { display: inline-block; width: 20px; height: 0; border-top: 2.8px solid; }
+    .chart-legend i.dash { border-top-style: dashed; }
+    .chart-legend i.dot { width: 10px; height: 10px; border: 0; border-radius: 50%; }
+
+    .ctrl-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 11px 20px;
+      background: var(--brand-pale);
+      border-bottom: 1px solid var(--line);
+    }
+    .ctrl-title { font-size: 14.5px; font-weight: 800; color: var(--brand-deep); }
+    .seg-group { display: inline-flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+    .seg-btn {
+      border: 1px solid #b9dfc9;
+      background: var(--white);
+      color: var(--brand-deep);
+      font-family: inherit;
+      font-size: 13px;
+      font-weight: 700;
+      padding: 4px 11px;
+      border-radius: 5px;
+      cursor: pointer;
+    }
+    .seg-btn.active { background: var(--brand); border-color: var(--brand); color: var(--white); }
+    input[type=range] { accent-color: var(--brand); width: 180px; cursor: pointer; }
+
+    /* Probability Mini Bars */
+    .prob-row {
+      display: grid;
+      grid-template-columns: 28px 1fr 48px;
+      gap: 10px;
+      align-items: center;
+      font-size: 14px;
+      margin-top: 7px;
+    }
+    .prob-track { height: 12px; background: #edf3ef; border-radius: 3px; overflow: hidden; }
+    .prob-bar { height: 100%; background: var(--brand); }
+    .prob-val { text-align: right; color: var(--muted); font-weight: 700; font-size: 13px; }
+    .target-chip {
+      display: inline-block;
+      margin: 10px 0 4px;
+      padding: 6px 16px;
+      border: 1.5px solid var(--brand);
+      border-radius: 6px;
+      color: var(--brand-deep);
+      font-weight: 800;
+      background: var(--brand-pale);
+    }
+
+    /* Stacked Bar (ExOPD) */
+    .stack-row {
+      display: grid;
+      grid-template-columns: 140px 1fr;
+      gap: 14px;
+      align-items: center;
+      margin-top: 11px;
+      font-size: 14.5px;
+    }
+    .stack {
+      display: flex;
+      height: 30px;
+      border-radius: 5px;
+      overflow: hidden;
+      background: #edf3ef;
+    }
+    .stack > div {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 0 4px;
+      overflow: hidden;
+      color: var(--white);
+      font-weight: 800;
+      font-size: 13px;
+      white-space: nowrap;
+      transition: width 0.2s ease;
+    }
+    .stack .a { background: var(--blue); }
+    .stack .b { background: var(--brand-dark); }
+
+    /* Horizontal Process Chain */
+    .knowledge-process {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 18px;
+      margin-top: 16px;
+    }
+    .knowledge-step {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      padding: 15px 14px;
+      background: var(--white);
+      border: 1px solid #c7ead6;
+      border-top: 4px solid #8fc9aa;
+      border-radius: 7px;
+    }
+    .knowledge-step:not(:last-child)::after {
+      content: "→";
+      position: absolute;
+      z-index: 2;
+      top: 50%;
+      right: -15px;
+      color: #91aa9e;
+      font-weight: 800;
+      transform: translateY(-50%);
+    }
+    .knowledge-step.is-focus {
+      background: var(--brand-pale);
+      border-top-color: var(--brand);
+    }
+    .knowledge-step strong {
+      color: var(--brand-deep);
+      font-size: 15.5px;
+      margin-bottom: 6px;
+    }
+    .knowledge-step p {
+      margin: 0;
+      font-size: 14px;
+      color: var(--muted);
+      line-height: 1.6;
+    }
+
+    /* Decision Matrix */
+    .decision-list { display: grid; gap: 12px; margin-top: 16px; }
+    .decision-header,
+    .decision-item {
+      display: grid;
+      grid-template-columns: 180px repeat(3, minmax(0, 1fr));
+    }
+    .decision-header {
+      color: var(--brand-deep);
+      background: var(--brand-pale);
+      border: 1px solid var(--line);
+      border-radius: 7px;
+      font-size: 14px;
+      font-weight: 800;
+    }
+    .decision-header span { padding: 10px 16px; }
+    .decision-header span + span { border-left: 1px solid var(--line); }
+    .decision-item {
+      border: 1px solid var(--line);
+      border-radius: 7px;
+      overflow: hidden;
+      background: var(--white);
+    }
+    .decision-item.highlight { background: #f9fdfb; border-color: #9fd8b9; }
+    .decision-title, .decision-part { padding: 14px 16px; font-size: 14.8px; line-height: 1.62; }
+    .decision-title { color: var(--brand-deep); border-left: 4px solid var(--brand); font-weight: 800; }
+    .decision-part { border-left: 1px solid var(--line); }
+
+    /* Table */
+    .table-wrap {
+      margin-top: 14px;
+      overflow-x: auto;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+    }
+    table { width: 100%; border-collapse: collapse; min-width: 560px; }
+    th, td {
+      padding: 11px 16px;
+      text-align: left;
+      border-bottom: 1px solid #e8f1ec;
+      font-size: 14.8px;
+    }
+    th { color: var(--brand-deep); background: var(--brand-pale); font-weight: 800; }
+    tr:last-child td { border-bottom: 0; }
+    td.c, th.c { text-align: center; }
+    .ok-cell { color: var(--brand-dark); font-weight: 800; }
+
+    /* Paper Showcase Cards (Self-Distillation Works) */
+    .paper-list {
+      display: grid;
+      gap: 22px;
+      margin-top: 20px;
+    }
+    .paper-insight-card {
+      padding: 0;
+      overflow: hidden;
+      border-top: 3px solid var(--brand);
+    }
+    .paper-insight-head {
+      display: flex;
+      gap: 11px;
+      align-items: center;
+      flex-wrap: wrap;
+      padding: 16px 22px 14px;
+      border-bottom: 1px solid var(--line);
+    }
+    .paper-no {
+      display: inline-flex;
+      width: 28px;
+      height: 28px;
+      flex: 0 0 28px;
+      align-items: center;
+      justify-content: center;
+      color: var(--white);
+      background: var(--brand);
+      border-radius: 50%;
+      font-size: 12.5px;
+      font-weight: 800;
+    }
+    .paper-insight-head .tag {
+      margin: 0;
+      white-space: nowrap;
+    }
+    .paper-insight-head h3 {
+      margin: 0;
+      font-size: 18.5px;
+      line-height: 1.35;
+    }
+    .paper-insight-body {
+      padding: 16px 22px 20px;
+    }
+    .research-chain {
+      display: grid;
+      gap: 8px;
+    }
+    .research-chain-row {
+      display: grid;
+      grid-template-columns: 90px minmax(0, 1fr);
+      gap: 12px;
+      align-items: start;
+      padding: 9px 13px;
+      background: #f8fbf9;
+      border: 1px solid #e1ebe5;
+      border-radius: 6px;
+    }
+    .research-chain-row:last-child {
+      background: var(--brand-pale);
+      border-color: #c9e5d5;
+    }
+    .research-chain-row > strong {
+      padding-top: 1px;
+      color: var(--brand-deep);
+      font-size: 13.5px;
+    }
+    .research-chain-row p {
+      margin: 0;
+      color: #465a50;
+      font-size: 14.8px;
+      line-height: 1.62;
+    }
+    .paper-fig {
+      margin: 14px 0 0;
+    }
+    .paper-fig .figure-inner {
+      padding: 16px 18px;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      background: var(--white);
+    }
+    .paper-fig img {
+      width: 100%;
+      margin: 0 auto;
+    }
+
+    /* Footer */
+    .footer {
+      padding: 42px 0 56px;
+      border-top: 2px solid var(--brand);
+    }
+    .footer h2 { margin-bottom: 16px; }
+
+    @media (max-width: 860px) {
+      .section-head, .subsection-head { grid-template-columns: 1fr; gap: 8px; }
+      .grid-2, .grid-3, .knowledge-process { grid-template-columns: 1fr; }
+      .knowledge-step:not(:last-child)::after { display: none; }
+      .decision-header { display: none; }
+      .decision-item { grid-template-columns: 1fr; }
+      .decision-part { border-left: 0; border-top: 1px solid var(--line); }
+      .stack-row { grid-template-columns: 1fr; gap: 4px; }
+      .research-chain-row { grid-template-columns: 1fr; gap: 4px; }
+      .formula-row { grid-template-columns: 1fr; gap: 8px; }
+    }
+  </style>
+</head>
+<body>
+
+<nav class="topnav">
+  <div class="topnav-inner">
+    <div class="nav-links" id="navLinks">
+      <a class="nav-link active" href="#sec-bg">01 背景</a>
+      <a class="nav-link" href="#sec-opd">02 从离线蒸馏到 OPD</a>
+      <a class="nav-link" href="#sec-fail">03 怎样训得有效</a>
+      <a class="nav-link" href="#sec-rl">04 OPD 与 RL 配合</a>
+      <a class="nav-link" href="#sec-practice">05 大模型实际做法</a>
+      <a class="nav-link" href="#sec-end">总结</a>
+    </div>
+  </div>
+</nav>
+
+<header class="hero">
+  <div class="page">
+    <h1>On-Policy Distillation</h1>
+    <p class="hero-subtitle">基本流程、常见失效原因、与 RL 的配合及工业界实际做法</p>
+  </div>
+</header>
+
+<main class="page">
+
+  <!-- ==================== 01 背景 ==================== -->
+  <section class="section" id="sec-bg">
+    <div class="section-head">
+      <div class="section-no">01</div>
+      <div><h2>背景与基本思路</h2></div>
+    </div>
+
+    <p><strong>On-Policy Distillation（OPD）</strong>的做法很直接：先让学生模型（Student）自己生成回答，再让老师模型（Teacher）针对学生写出的这段内容，逐个位置给出下一词的概率指导。</p>
+
+    <div class="work-outline" style="margin-top:20px">
+      <article class="work-item">
+        <h3>2023 · GKD 与 MiniLLM</h3>
+        <p>提出让学生在自己生成的序列上接受老师的概率分布监督，解决离线蒸馏和实际推理不一致的问题。</p>
+      </article>
+      <article class="work-item">
+        <h3>2025 · Qwen3 轻量模型后训练</h3>
+        <p>采用“先离线蒸馏定格式、再 On-Policy 蒸馏对齐分布”的两阶段流程，把旗舰模型的推理与思考模式切换能力迁移到小尺寸模型。</p>
+      </article>
+      <article class="work-item">
+        <h3>2026 · 多专家合并与长任务 Agent</h3>
+        <p>用于合并数学、代码、Agent 等单科模型；在改代码、跑测试这类连续任务里，前一步选偏后面就会跟着偏，更需要贴近真实生成过程训练。</p>
+      </article>
+    </div>
+  </section>
+
+  <!-- ==================== 02 从离线蒸馏到 OPD ==================== -->
+  <section class="section" id="sec-opd">
+    <div class="section-head">
+      <div class="section-no">02</div>
+      <div><h2>从传统知识蒸馏到 On-Policy Distillation</h2></div>
+    </div>
+
+    <!-- 2.1 -->
+    <section class="subsection">
+      <div class="subsection-head">
+        <div class="subsection-no">2.1</div>
+        <div><h2>传统离线蒸馏在学什么</h2></div>
+      </div>
+
+      <div class="grid-2">
+        <article class="card">
+          <span class="tag">Sequence-Level KD</span>
+          <h3>学老师写好的文本</h3>
+          <p>先让老师生成完整回答，再拿这些文本给学生做 SFT。老师在某个位置写了 A，就只提高学生输出 A 的概率。</p>
+          <div style="text-align:center">
+            <span class="target-chip">目标标签：A</span>
+          </div>
+        </article>
+
+        <article class="card accent">
+          <span class="tag">Token-Level KD</span>
+          <h3>学老师对候选词的概率分布</h3>
+          <p>同样用固定示范，但在每个位置比较师生对下一词的概率分布。学生除了知道 A 最好，还能学到老师对 B、C 的相对偏好。</p>
+          <div class="prob-row"><b>A</b><div class="prob-track"><div class="prob-bar" style="width:70%"></div></div><span class="prob-val">70%</span></div>
+          <div class="prob-row"><b>B</b><div class="prob-track"><div class="prob-bar" style="width:20%"></div></div><span class="prob-val">20%</span></div>
+          <div class="prob-row"><b>C</b><div class="prob-track"><div class="prob-bar" style="width:10%"></div></div><span class="prob-val">10%</span></div>
+        </article>
+      </div>
+
+      <div class="callout">这两种离线做法里，训练用的上文（前缀）全都来自提前准备好的固定示范。</div>
+    </section>
+
+    <!-- 2.2 -->
+    <section class="subsection">
+      <div class="subsection-head">
+        <div class="subsection-no">2.2</div>
+        <div><h2>为什么照着示范学还会偏 → 为什么要引入 OPD</h2></div>
+      </div>
+
+      <p>大模型生成是<strong>自回归</strong>的：前一步写出的内容，会直接拼进下一步的输入上文（前缀）。离线蒸馏跑偏的根源，是<strong>训练时喂的上文</strong>和<strong>推理时自己遇到的上文</strong>不一致：</p>
+
+      <figure class="figure">
+        <div class="figure-inner">
+          <svg viewBox="0 0 1000 318" width="100%" role="img" aria-label="离线蒸馏的训练盲区、推理曝光偏差与 OPD 的解决机制对比">
+            <defs>
+              <marker id="arrEB" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+                <path d="M0,0 L10,5 L0,10 z" fill="#8aa094"/>
+              </marker>
+              <marker id="arrEBR" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+                <path d="M0,0 L10,5 L0,10 z" fill="#c97a82"/>
+              </marker>
+              <marker id="arrEBG" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+                <path d="M0,0 L10,5 L0,10 z" fill="#07934a"/>
+              </marker>
+            </defs>
+            <rect width="1000" height="318" fill="#ffffff"/>
+
+            <!-- Lane 1: Offline KD (Teacher Forcing) -->
+            <rect x="14" y="14" width="972" height="86" rx="8" fill="#fbfcfb" stroke="#dce8e1" stroke-width="1.2"/>
+            <text x="28" y="49" font-size="14" font-weight="800" fill="#364940">① 离线蒸馏训练</text>
+            <text x="28" y="71" font-size="12" fill="#63756c">Teacher Forcing</text>
+
+            <rect x="192" y="29" width="126" height="56" rx="6" fill="#ffffff" stroke="#b9cbc1" stroke-width="1.2"/>
+            <text x="255" y="52" text-anchor="middle" font-size="12.8" font-weight="700" fill="#364940">上文 [x, y₁]</text>
+            <text x="255" y="72" text-anchor="middle" font-size="11.6" font-weight="700" fill="#9a5b13">学生本想写 B</text>
+
+            <line x1="318" y1="57" x2="344" y2="57" stroke="#8aa094" stroke-width="1.7" marker-end="url(#arrEB)"/>
+
+            <rect x="348" y="29" width="214" height="56" rx="6" fill="#fff9f2" stroke="#e5b887" stroke-width="1.3"/>
+            <text x="455" y="52" text-anchor="middle" font-size="12.4" font-weight="800" fill="#9a5b13">丢弃 B，强行换回老师示范</text>
+            <text x="455" y="72" text-anchor="middle" font-size="12" font-weight="700" fill="#7d5a32">下一步上文仍喂 [x, y₁, A]</text>
+
+            <line x1="562" y1="57" x2="588" y2="57" stroke="#8aa094" stroke-width="1.7" marker-end="url(#arrEB)"/>
+
+            <rect x="592" y="29" width="158" height="56" rx="6" fill="#ffffff" stroke="#b9cbc1" stroke-width="1.2"/>
+            <text x="671" y="52" text-anchor="middle" font-size="12.2" font-weight="700" fill="#364940">只在 [x, y₁, A] 上</text>
+            <text x="671" y="72" text-anchor="middle" font-size="11.8" fill="#63756c">学下一步分布</text>
+
+            <rect x="766" y="29" width="206" height="56" rx="6" fill="#f3f6f4" stroke="#c8d6cf" stroke-width="1.2"/>
+            <text x="869" y="52" text-anchor="middle" font-size="12.6" font-weight="800" fill="#465a50">训练盲区</text>
+            <text x="869" y="72" text-anchor="middle" font-size="11.6" font-weight="700" fill="#63756c">从未练过上文 [x, y₁, B]</text>
+
+            <!-- Lane 2: Autoregressive Inference (Exposure Bias) -->
+            <rect x="14" y="116" width="972" height="86" rx="8" fill="#fffafa" stroke="#f0cfd2" stroke-width="1.2"/>
+            <text x="28" y="151" font-size="14" font-weight="800" fill="#9c303a">② 实际自回归推理</text>
+            <text x="28" y="173" font-size="12" fill="#8f5a5f">自己接自己的上文</text>
+
+            <rect x="192" y="131" width="126" height="56" rx="6" fill="#ffffff" stroke="#e5b2b7" stroke-width="1.2"/>
+            <text x="255" y="154" text-anchor="middle" font-size="12.8" font-weight="700" fill="#364940">上文 [x, y₁]</text>
+            <text x="255" y="174" text-anchor="middle" font-size="11.6" font-weight="800" fill="#9c303a">实际采样写出 B</text>
+
+            <line x1="318" y1="159" x2="344" y2="159" stroke="#c97a82" stroke-width="1.7" marker-end="url(#arrEBR)"/>
+
+            <rect x="348" y="131" width="214" height="56" rx="6" fill="#fdeeee" stroke="#e29aa2" stroke-width="1.3"/>
+            <text x="455" y="154" text-anchor="middle" font-size="12.4" font-weight="800" fill="#9c303a">无人改写，B 留作真实上文</text>
+            <text x="455" y="174" text-anchor="middle" font-size="12" font-weight="700" fill="#7f2931">下一步上文变成 [x, y₁, B]</text>
+
+            <line x1="562" y1="159" x2="588" y2="159" stroke="#c97a82" stroke-width="1.7" marker-end="url(#arrEBR)"/>
+
+            <rect x="592" y="131" width="158" height="56" rx="6" fill="#fdeeee" stroke="#e29aa2" stroke-width="1.2"/>
+            <text x="671" y="154" text-anchor="middle" font-size="12.2" font-weight="800" fill="#9c303a">遇到陌生上文</text>
+            <text x="671" y="174" text-anchor="middle" font-size="11.8" fill="#7f2931">后续预测连续跑偏</text>
+
+            <rect x="766" y="131" width="206" height="56" rx="6" fill="#fae3e5" stroke="#dfa0a7" stroke-width="1.2"/>
+            <text x="869" y="154" text-anchor="middle" font-size="12.2" font-weight="800" fill="#9c303a">曝光偏差（Exposure Bias）</text>
+            <text x="869" y="174" text-anchor="middle" font-size="11.6" font-weight="700" fill="#7f2931">一步微偏，误差逐词累积</text>
+
+            <!-- Lane 3: Introducing OPD -->
+            <rect x="14" y="218" width="972" height="86" rx="8" fill="#f3fbf6" stroke="#07c160" stroke-width="1.6"/>
+            <text x="28" y="253" font-size="14" font-weight="800" fill="#175c3a">③ 引入 OPD 训练</text>
+            <text x="28" y="275" font-size="12" font-weight="700" fill="#07934a">学生先写 + 老师顺着教</text>
+
+            <rect x="192" y="233" width="126" height="56" rx="6" fill="#ffffff" stroke="#8ad4ad" stroke-width="1.3"/>
+            <text x="255" y="256" text-anchor="middle" font-size="12.8" font-weight="700" fill="#175c3a">上文 [x, y₁]</text>
+            <text x="255" y="276" text-anchor="middle" font-size="11.6" font-weight="800" fill="#07934a">先让学生写出 B</text>
+
+            <line x1="318" y1="261" x2="344" y2="261" stroke="#07934a" stroke-width="1.7" marker-end="url(#arrEBG)"/>
+
+            <rect x="348" y="233" width="214" height="56" rx="6" fill="#eaf9f1" stroke="#2d8a56" stroke-width="1.4"/>
+            <text x="455" y="256" text-anchor="middle" font-size="12.4" font-weight="800" fill="#175c3a">保留学生真实写出的上文</text>
+            <text x="455" y="276" text-anchor="middle" font-size="12" font-weight="700" fill="#175c3a">把 [x, y₁, B] 同时送给师生</text>
+
+            <line x1="562" y1="261" x2="588" y2="261" stroke="#07934a" stroke-width="1.7" marker-end="url(#arrEBG)"/>
+
+            <rect x="592" y="233" width="158" height="56" rx="6" fill="#eaf9f1" stroke="#2d8a56" stroke-width="1.4"/>
+            <text x="671" y="256" text-anchor="middle" font-size="12.2" font-weight="800" fill="#175c3a">老师顺着 [x, y₁, B]</text>
+            <text x="671" y="276" text-anchor="middle" font-size="11.8" font-weight="700" fill="#256b45">给出下一步分布 q₃</text>
+
+            <rect x="766" y="233" width="206" height="56" rx="6" fill="#07c160"/>
+            <text x="869" y="256" text-anchor="middle" font-size="12.8" font-weight="800" fill="#ffffff">直接消除上文错位</text>
+            <text x="869" y="276" text-anchor="middle" font-size="11.6" font-weight="700" fill="#ffffff">推理踩到哪，训练就教到哪</text>
+          </svg>
+        </div>
+        <figcaption><strong>引入 OPD 的直接动机：</strong>离线训练每一步都靠标准示范“替学生把上文改回正确路径”，导致学生一旦自己写出不同词就不会接了；OPD 改为<strong>训练时就让学生自己写出完整序列，让老师在学生真实会踩到的每个上文上给指导</strong>。</figcaption>
+      </figure>
+
+      <div class="grid-2" style="margin-top:16px">
+        <article class="card">
+          <span class="tag">作用一 · 在分叉口</span>
+          <h3>压低走偏候选词的概率</h3>
+          <p>在 <span class="mono">[x, y₁]</span> 处对比分布时，学生原本容易误选的词（如算错的变形步骤、过早调用的工具动作）拿不到老师概率支持，在迈出第一步前就被压低。</p>
+        </article>
+        <article class="card accent">
+          <span class="tag">作用二 · 在学生已写出的上文上</span>
+          <h3>顺着当前真实上文教下一步怎么接</h3>
+          <p>哪怕学生前面换了一种解题写法、或已经写出了不完美上文 <span class="mono">[x, y₁, B]</span>，老师也能针对这段真实上文给出当下最合理的下一步分布，避免一步微偏就全盘失控。</p>
+        </article>
+      </div>
+    </section>
+
+    <!-- 2.3 -->
+    <section class="subsection">
+      <div class="subsection-head">
+        <div class="subsection-no">2.3</div>
+        <div><h2>OPD 改的是“前缀来源”，与 KL 方向相互独立</h2></div>
+      </div>
+
+      <p>回头对比就能看清：OPD 相对离线 Token-Level KD 只改了<strong>前缀由谁生成</strong>；至于在同一段前缀上用哪种散度比较师生分布，是另一项独立选择：</p>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>前缀来源 ＼ 分布比较方式</th>
+              <th class="c">Forward KL</th>
+              <th class="c">Reverse KL</th>
+              <th class="c">JSD</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>固定示范（离线蒸馏）</td>
+              <td class="c">可选</td>
+              <td class="c">可选</td>
+              <td class="c">可选</td>
+            </tr>
+            <tr>
+              <td><strong>Student 自己生成（OPD）</strong></td>
+              <td class="c ok-cell">可选</td>
+              <td class="c ok-cell">可选</td>
+              <td class="c ok-cell">可选</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- 2.4 -->
+    <section class="subsection">
+      <div class="subsection-head">
+        <div class="subsection-no">2.4</div>
+        <div><h2>一次 OPD 更新怎么跑</h2></div>
+      </div>
+
+      <figure class="figure">
+        <div class="figure-inner">
+          <svg viewBox="0 0 1000 340" width="100%" role="img" aria-label="一次 OPD 更新的五步流程">
+            <defs>
+              <marker id="arrG" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#7d9588"/></marker>
+              <marker id="arrB" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#07934a"/></marker>
+            </defs>
+            <rect width="1000" height="340" fill="#ffffff"/>
+
+            <rect x="85" y="24" width="170" height="54" rx="7" fill="#f6f8f7" stroke="#b9cbc1" stroke-width="1.3"/>
+            <text x="170" y="56" text-anchor="middle" font-size="14.5" font-weight="800" fill="#364940">输入一批题目 x</text>
+
+            <line x1="255" y1="51" x2="310" y2="51" stroke="#7d9588" stroke-width="1.8" marker-end="url(#arrG)"/>
+
+            <rect x="314" y="20" width="352" height="62" rx="7" fill="#f5fcf8" stroke="#07c160" stroke-width="1.6"/>
+            <text x="490" y="47" text-anchor="middle" font-size="15" font-weight="800" fill="#175c3a">① Student 自己生成回答 ŷ（Rollout）</text>
+            <text x="490" y="68" text-anchor="middle" font-size="12.5" fill="#53665c">固定这段回答，取出每个位置的前缀</text>
+
+            <polyline points="490,82 490,114 295,114 295,140" fill="none" stroke="#7d9588" stroke-width="1.8" marker-end="url(#arrG)"/>
+            <polyline points="490,114 685,114 685,140" fill="none" stroke="#7d9588" stroke-width="1.8" marker-end="url(#arrG)"/>
+
+            <rect x="140" y="142" width="310" height="64" rx="7" fill="#eaf9f1" stroke="#2d8a56" stroke-width="1.5"/>
+            <text x="295" y="169" text-anchor="middle" font-size="14.5" font-weight="800" fill="#175c3a">② Teacher 一次前向（冻结）</text>
+            <text x="295" y="191" text-anchor="middle" font-size="12.5" fill="#465a50">用因果 Mask 并行算出各位置分布 q_t</text>
+
+            <rect x="530" y="142" width="310" height="64" rx="7" fill="#f2f7fa" stroke="#4f86b7" stroke-width="1.5"/>
+            <text x="685" y="169" text-anchor="middle" font-size="14.5" font-weight="800" fill="#2f628c">③ Student 重算前向（保留梯度）</text>
+            <text x="685" y="191" text-anchor="middle" font-size="12.5" fill="#4f6370">在同一段回答上算出各位置分布 p_t</text>
+
+            <polyline points="295,206 295,228 685,228 685,206" fill="none" stroke="#7d9588" stroke-width="1.8"/>
+            <line x1="490" y1="228" x2="490" y2="250" stroke="#7d9588" stroke-width="1.8" marker-end="url(#arrG)"/>
+
+            <rect x="160" y="252" width="310" height="56" rx="7" fill="#eaf9f1" stroke="#07c160" stroke-width="1.8"/>
+            <text x="315" y="277" text-anchor="middle" font-size="14.5" font-weight="800" fill="#175c3a">④ 逐位置比较 q_t 与 p_t 算 Loss</text>
+            <text x="315" y="297" text-anchor="middle" font-size="12.2" fill="#465a50">只统计有效回复位置</text>
+
+            <line x1="470" y1="280" x2="526" y2="280" stroke="#7d9588" stroke-width="1.8" marker-end="url(#arrG)"/>
+
+            <rect x="530" y="252" width="310" height="56" rx="7" fill="#f5fcf8" stroke="#2d8a56" stroke-width="1.5"/>
+            <text x="685" y="277" text-anchor="middle" font-size="14.5" font-weight="800" fill="#175c3a">⑤ 反向传播，只更新 Student</text>
+            <text x="685" y="297" text-anchor="middle" font-size="12.2" fill="#53665c">下一轮用新参数重新生成</text>
+
+            <polyline points="840,280 915,280 915,51 670,51" fill="none" stroke="#07934a" stroke-width="1.7" stroke-dasharray="6 4" marker-end="url(#arrB)"/>
+          </svg>
+        </div>
+        <figcaption><strong>关键细节：</strong>老师不需要陪着学生一个词一个词地调，拿到整段回答后<strong>一次前向就能并行算出所有位置的概率分布</strong>。</figcaption>
+      </figure>
+
+      <div class="math-card">
+        <div class="math-eq">
+          ℓ(θ; x, ŷ) = <span class="frac"><span>1</span><span>T</span></span> ∑<sub>t=1</sub><sup>T</sup> D(q<sub>t</sub>, p<sub>t</sub>),&nbsp;&nbsp;&nbsp;&nbsp;
+          q<sub>t</sub> = π<sub>T</sub>(· | x, ŷ<sub>&lt;t</sub>),&nbsp;&nbsp;&nbsp;
+          p<sub>t</sub> = π<sub>θ</sub>(· | x, ŷ<sub>&lt;t</sub>)
+        </div>
+        <div class="math-note">在学生实际写出的每个前缀 <span class="m">ŷ<sub>&lt;t</sub></span> 上，比较师生对下一步预测的差异并取平均。</div>
+      </div>
+
+      <figure class="figure">
+        <div class="figure-inner">
+          <p class="figure-title">GKD 实验对比：不同规模学生模型上的表现</p>
+          <div class="chart-legend">
+            <span><i style="border-color:#07934a"></i>GKD（On-Policy）</span>
+            <span><i class="dash" style="border-color:#68b8e3"></i>SeqKD</span>
+            <span><i class="dash" style="border-color:#6f8fc7"></i>离线 Token KD</span>
+            <span><i class="dash" style="border-color:#e08b6b"></i>SFT 起点</span>
+            <span><i class="dash" style="border-color:#888"></i>Teacher (T5-XL)</span>
+          </div>
+          <div class="grid-3">
+            <div>
+              <p class="figure-title">XSum 摘要（ROUGE-2）</p>
+              <div id="chartGkdXsum"></div>
+            </div>
+            <div>
+              <p class="figure-title">WMT 翻译（BLEU）</p>
+              <div id="chartGkdWmt"></div>
+            </div>
+            <div>
+              <p class="figure-title">GSM8K 数学（Accuracy）</p>
+              <div id="chartGkdGsm"></div>
+            </div>
+          </div>
+        </div>
+        <figcaption>三种尺寸下 On-Policy GKD 均优于离线蒸馏；其中摘要和数学使用的是 Forward KL，说明 OPD 并不绑定 Reverse KL。</figcaption>
+      </figure>
+
+      <h3 style="margin-top:28px">SFT、OPD、终局奖励 RL 的分工</h3>
+      <div class="decision-list">
+        <div class="decision-header">
+          <span>方法</span>
+          <span>数据从哪里来</span>
+          <span>用什么信号更新</span>
+          <span>适合什么时候用</span>
+        </div>
+        <div class="decision-item">
+          <div class="decision-title">离线 SFT</div>
+          <div class="decision-part">固定示范文本</div>
+          <div class="decision-part">提高示范词的概率</div>
+          <div class="decision-part">连输出格式、工具协议都还写不对时打底</div>
+        </div>
+        <div class="decision-item highlight">
+          <div class="decision-title">OPD</div>
+          <div class="decision-part">当前学生自己生成</div>
+          <div class="decision-part">对齐老师的逐位置概率分布</div>
+          <div class="decision-part">能写出像样的轨迹，且能拿到老师概率时快速提能力</div>
+        </div>
+        <div class="decision-item">
+          <div class="decision-title">终局奖励 RL</div>
+          <div class="decision-part">当前策略与环境交互</div>
+          <div class="decision-part">整条回答一个任务结果分</div>
+          <div class="decision-part">有可靠的答案检查器、单测或规则评分时冲目标</div>
+        </div>
+      </div>
+    </section>
+  </section>
+
+  <!-- ==================== 03 怎样训得有效 ==================== -->
+  <section class="section" id="sec-fail">
+    <div class="section-head">
+      <div class="section-no">03</div>
+      <div><h2>怎样训得有效，为什么有时会越训越差</h2></div>
+    </div>
+
+    <figure class="figure" style="margin-top:0">
+      <div class="figure-inner">
+        <p class="figure-title">换了答题更强的老师，学生准确率反而一路下降</p>
+        <div class="chart-legend">
+          <span><i style="border-color:#6a4fb3"></i>Student（老师为 R1-Distill-1.5B）</span>
+          <span><i style="border-color:#e68a2e"></i>Student（老师为 R1-Distill-7B）</span>
+          <span><i class="dash" style="border-color:#e68a2e"></i>7B 老师独立答题成绩</span>
+          <span><i class="dash" style="border-color:#6a4fb3"></i>1.5B 老师独立答题成绩</span>
+        </div>
+        <div id="chartJustRL"></div>
+      </div>
+      <figcaption>学生是训过 RL 的 JustRL-1.5B。哪怕 7B 老师比学生强，两组蒸馏都让学生在 AIME 2024 上从 0.54 掉到了 0.32 左右。</figcaption>
+    </figure>
+
+    <div class="callout">老师自己能答对多少题，和它能不能把当前这个学生教好，需要分开看。</div>
+
+    <!-- 3.1 -->
+    <section class="subsection">
+      <div class="subsection-head">
+        <div class="subsection-no">3.1</div>
+        <div><h2>Forward KL 和 Reverse KL 各自在罚什么</h2></div>
+      </div>
+
+      <div class="grid-2">
+        <div class="math-card">
+          <div class="math-eq">D<sub>KL</sub>(q ‖ p) = ∑<sub>v</sub> q(v) log <span class="frac"><span>q(v)</span><span>p(v)</span></span></div>
+          <div class="math-note"><strong>Forward KL：</strong>按老师概率 <span class="m">q</span> 加权——老师看重的词，学生没给够就重罚。</div>
+        </div>
+        <div class="math-card">
+          <div class="math-eq">D<sub>KL</sub>(p ‖ q) = ∑<sub>v</sub> p(v) log <span class="frac"><span>p(v)</span><span>q(v)</span></span></div>
+          <div class="math-note"><strong>Reverse KL：</strong>按学生概率 <span class="m">p</span> 加权——学生爱选、但老师几乎不选的词会被重罚。</div>
+        </div>
+      </div>
+
+      <figure class="figure">
+        <div class="ctrl-bar">
+          <span class="ctrl-title">点击切换：看 A / B / C 三个候选谁贡献了主要惩罚</span>
+          <div class="seg-group" id="klBtns">
+            <button class="seg-btn active" data-k="fkl">Forward KL</button>
+            <button class="seg-btn" data-k="rkl">Reverse KL</button>
+          </div>
+        </div>
+        <div class="figure-inner">
+          <div class="grid-2" style="align-items:center">
+            <div>
+              <p class="figure-title">同一前缀下的下一词概率</p>
+              <div class="chart-legend">
+                <span><i class="dot" style="background:#4f86b7"></i>Teacher q</span>
+                <span><i class="dot" style="background:#07934a"></i>Student p</span>
+              </div>
+              <div id="chartABC"></div>
+            </div>
+            <div>
+              <p class="figure-title" id="klContribTitle">各候选的惩罚贡献</p>
+              <div id="chartContrib"></div>
+            </div>
+          </div>
+        </div>
+        <figcaption id="klCaption"></figcaption>
+      </figure>
+
+      <figure class="figure">
+        <div class="figure-inner">
+          <p class="figure-title">当小模型容量有限、装不下老师所有表达方式时</p>
+          <div class="chart-legend">
+            <span><i style="border-color:#4f86b7"></i>老师分布（多峰）</span>
+            <span><i class="dash" style="border-color:#e68a2e"></i>Forward KL 拟合（试图全覆盖）</span>
+            <span><i class="dash" style="border-color:#07934a"></i>Reverse KL 拟合（集中学主峰）</span>
+          </div>
+          <div id="chartModes"></div>
+        </div>
+        <figcaption>Forward KL 为了兼顾所有峰，会把概率摊到中间的低谷区；Reverse KL 则集中学好其中一个主峰。</figcaption>
+      </figure>
+    </section>
+
+    <!-- 3.2 -->
+    <section class="subsection">
+      <div class="subsection-head">
+        <div class="subsection-no">3.2</div>
+        <div><h2>老师和学生的生成习惯要合拍</h2></div>
+      </div>
+
+      <p>老师自己做题时可以从头安排思路，但做 OPD 时它面对的是<strong>学生已经写出的前半截话</strong>。看同一段上文时，师生各自概率最高的前 16 个候选词里有多少重合（<strong>Top-16 候选重合率</strong>），直接反映了两者合不合拍。</p>
+
+      <figure class="figure">
+        <div class="figure-inner">
+          <div class="chart-legend">
+            <span><i style="border-color:#6a4fb3"></i>Teacher = Qwen3-4B-GRPO</span>
+            <span><i style="border-color:#e68a2e"></i>Teacher = Qwen3-4B Non-thinking</span>
+            <span><i class="dash" style="border-color:#888"></i>两位老师的独立成绩</span>
+          </div>
+          <div class="grid-2">
+            <div>
+              <p class="figure-title">学生验证准确率</p>
+              <div id="chartMatchAcc"></div>
+            </div>
+            <div>
+              <p class="figure-title">师生 Top-16 候选重合率</p>
+              <div id="chartOverlap"></div>
+            </div>
+          </div>
+        </div>
+        <figcaption>两位老师自己做题水平相近，但训练初期重合率更高的紫色老师，把学生带到了明显更高的准确率。</figcaption>
+      </figure>
+
+      <div class="grid-2" style="margin-top:18px;align-items:center">
+        <figure class="figure" style="margin-top:0">
+          <div class="figure-inner">
+            <p class="figure-title">只对齐哪一部分候选词最有效？</p>
+            <div class="chart-legend">
+              <span><i style="border-color:#2f5d8a"></i>学生的 Top-16</span>
+              <span><i style="border-color:#c0392b"></i>师生 Top-16 的交集</span>
+              <span><i style="border-color:#8c9690"></i>只有一方选中的词</span>
+            </div>
+            <div id="chartAblation"></div>
+          </div>
+        </figure>
+        <div class="card accent">
+          <h3>选老师看两件事</h3>
+          <ul>
+            <li><strong>说同一种语言：</strong>左图里只更新“师生共同认可的交集候选”（红线），就能拿到绝大部分提升；只更新不重合的词效果很弱。</li>
+            <li><strong>有值得学的新本事：</strong>光重合还不够，经过额外数学 RL 训练的老师才能带来持续涨分。</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3.3 -->
+    <section class="subsection">
+      <div class="subsection-head">
+        <div class="subsection-no">3.3</div>
+        <div><h2>回答变长之后容易出什么问题</h2></div>
+      </div>
+
+      <div class="grid-2" style="align-items:start">
+        <figure class="figure" style="margin-top:0">
+          <div class="figure-inner">
+            <p class="figure-title">① 学生写得越长，老师越难救回来</p>
+            <div id="chartContinuation"></div>
+          </div>
+          <figcaption>把超长回答截断在不同长度换老师接着写：保留到 16K 时，老师续写也只能多救回 2.4% 的准确率。</figcaption>
+        </figure>
+
+        <figure class="figure" style="margin-top:0">
+          <div class="figure-inner">
+            <p class="figure-title">② 训练中途突然变长、不断重复（Length Inflation）</p>
+            <div class="chart-legend">
+              <span><i style="border-color:#2f6fb0"></i>截断比例</span>
+              <span><i style="border-color:#2f9e44"></i>重复比例</span>
+              <span><i style="border-color:#e68a2e"></i>MATH500 准确率</span>
+            </div>
+            <div id="chartInflateRatio"></div>
+            <div id="chartInflateAcc"></div>
+          </div>
+          <figcaption>训到约 285 步后，回答突然拉长撞上长度上限，重复率飙升，准确率随之掉下来。</figcaption>
+        </figure>
+      </div>
+
+      <h3 style="margin-top:24px">为什么学老师也会把“重复”越学越多？</h3>
+      <div class="knowledge-process">
+        <div class="knowledge-step">
+          <strong>1. 偶然出现重复</strong>
+          <p>学生采样时写出了一小段重复文字。</p>
+        </div>
+        <div class="knowledge-step">
+          <strong>2. 老师顺着给高概率</strong>
+          <p>老师看到上文已经在重复，判断“接着重复”的概率比学生还高，重复词拿到正反馈。</p>
+        </div>
+        <div class="knowledge-step">
+          <strong>3. 占据大量位置</strong>
+          <p>重复片段往往拖得很长，在整条样本的梯度里占了很大比重。</p>
+        </div>
+        <div class="knowledge-step is-focus">
+          <strong>4. 下一轮更爱重复</strong>
+          <p>更新后学生生成更多重复，循环放大，直到撞上最大长度上限。</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3.4 -->
+    <section class="subsection">
+      <div class="subsection-head">
+        <div class="subsection-no">3.4</div>
+        <div><h2>怎么把训练稳住</h2></div>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <h3>起点太差：先做冷启动</h3>
+          <ul>
+            <li>学生连基本格式和流程都写不好时，先拿高质量示范做一小段 SFT 再进 OPD；</li>
+            <li>把蒸馏时的 Prompt 模板对齐到老师训练时用过的格式。</li>
+          </ul>
+        </div>
+        <div class="card accent">
+          <h3>中途失控：Stable-OPD 的两条约束</h3>
+          <ul>
+            <li><strong>冻结参考模型拉住幅度：</strong>老师给学习方向，同时惩罚学生过度偏离初始的自己；</li>
+            <li><strong>同题混入一条完整示范：</strong>持续保留正常的解题过程和收尾方式，不让重复样本独占更新。</li>
+          </ul>
+        </div>
+      </div>
+
+      <figure class="figure">
+        <div class="ctrl-bar">
+          <span class="ctrl-title">原始 OPD vs Stable-OPD</span>
+          <div class="seg-group" id="stableBtns">
+            <button class="seg-btn active" data-s="eval">评测集</button>
+            <button class="seg-btn" data-s="rollout">训练采样</button>
+          </div>
+        </div>
+        <div class="figure-inner">
+          <div class="chart-legend">
+            <span><i style="border-color:#2f6fb0"></i>原始 OPD</span>
+            <span><i style="border-color:#e68a2e"></i>Stable-OPD</span>
+          </div>
+          <div class="grid-2">
+            <div>
+              <p class="figure-title" id="stableLeftTitle">评测截断比例</p>
+              <div id="chartStableTrunc"></div>
+            </div>
+            <div>
+              <p class="figure-title" id="stableRightTitle">评测重复比例</p>
+              <div id="chartStableRep"></div>
+            </div>
+          </div>
+        </div>
+      </figure>
+    </section>
+  </section>
+
+  <!-- ==================== 04 OPD 与 RL 配合 ==================== -->
+  <section class="section" id="sec-rl">
+    <div class="section-head">
+      <div class="section-no">04</div>
+      <div><h2>OPD 与 RL 怎样配合？什么时候能超过老师？</h2></div>
+    </div>
+
+    <!-- 4.1 -->
+    <section class="subsection">
+      <div class="subsection-head">
+        <div class="subsection-no">4.1</div>
+        <div><h2>同一批回答，同时算蒸馏和任务奖励</h2></div>
+      </div>
+
+      <p>比如写摘要：老师概括得很流畅，但偶尔会编造原文没有的信息。只学老师会连幻觉一起学过来；如果同时加上“内容是否忠于原文”的奖励，就能补上老师的短板。</p>
+
+      <figure class="figure">
+        <div class="figure-inner">
+          <svg viewBox="0 0 1000 230" width="100%" role="img" aria-label="同一批生成结果提供蒸馏和奖励两种信号">
+            <defs><marker id="arr3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#7d9588"/></marker></defs>
+            <rect width="1000" height="230" fill="#ffffff"/>
+
+            <rect x="310" y="12" width="380" height="48" rx="7" fill="#f5fcf8" stroke="#07c160" stroke-width="1.5"/>
+            <text x="500" y="42" text-anchor="middle" font-size="15" font-weight="800" fill="#175c3a">Student 生成一批回答</text>
+
+            <polyline points="500,60 500,80 270,80 270,100" fill="none" stroke="#7d9588" stroke-width="1.8" marker-end="url(#arr3)"/>
+            <polyline points="500,80 730,80 730,100" fill="none" stroke="#7d9588" stroke-width="1.8" marker-end="url(#arr3)"/>
+
+            <rect x="90" y="102" width="360" height="58" rx="7" fill="#eaf9f1" stroke="#2d8a56" stroke-width="1.4"/>
+            <text x="270" y="128" text-anchor="middle" font-size="14.5" font-weight="800" fill="#175c3a">OPD 分支：Teacher 给各位置概率</text>
+            <text x="270" y="148" text-anchor="middle" font-size="12.5" fill="#465a50">算出蒸馏损失 ℒ_KD</text>
+
+            <rect x="550" y="102" width="360" height="58" rx="7" fill="#f2f7fa" stroke="#4f86b7" stroke-width="1.4"/>
+            <text x="730" y="128" text-anchor="middle" font-size="14.5" font-weight="800" fill="#2f628c">RL 分支：检查器给任务打分</text>
+            <text x="730" y="148" text-anchor="middle" font-size="12.5" fill="#4f6370">算出奖励损失 ℒ_RL</text>
+
+            <polyline points="270,160 270,178 730,178 730,160" fill="none" stroke="#7d9588" stroke-width="1.8"/>
+            <line x1="500" y1="178" x2="500" y2="188" stroke="#7d9588" stroke-width="1.8" marker-end="url(#arr3)"/>
+
+            <rect x="290" y="190" width="420" height="34" rx="7" fill="#eaf9f1" stroke="#07c160" stroke-width="1.7"/>
+            <text x="500" y="213" text-anchor="middle" font-size="14.2" font-weight="800" fill="#175c3a">按权重混合：ℒ = (1 − α) ℒ_RL + α ℒ_KD</text>
+          </svg>
+        </div>
+      </figure>
+
+      <div class="grid-2" style="margin-top:18px;align-items:center">
+        <figure class="figure" style="margin-top:0">
+          <div class="figure-inner">
+            <p class="figure-title">XSum 摘要：调权重 α 时的两项指标取舍</p>
+            <div id="chartXsum"></div>
+          </div>
+        </figure>
+        <div class="card accent">
+          <h3>怎么看“超越老师”</h3>
+          <ul>
+            <li>左图几个联合训练点在<strong>事实一致性</strong>上都超过了老师，但摘要重合度（ROUGE-2）仍低于老师；</li>
+            <li>讨论学生能不能超过老师，要先说清楚<strong>比的是哪个指标、给了多少生成长度预算</strong>。</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- 4.2 -->
+    <section class="subsection">
+      <div class="subsection-head">
+        <div class="subsection-no">4.2</div>
+        <div><h2>把 OPD 写成带约束的 RL，再往外推一步（G-OPD）</h2></div>
+      </div>
+
+      <p>引入训练起点的参考模型 <span class="m">b</span> 后，最小化学生 <span class="m">p</span> 到老师 <span class="m">q</span> 的 Reverse KL，可以直接改写成“奖励项 − KL 约束项”：</p>
+
+      <div class="math-card">
+        <div class="math-eq">
+          −D<sub>KL</sub>(p ‖ q) &nbsp;=&nbsp;
+          𝔼<sub>v ∼ p</sub> [ log <span class="frac"><span>q(v)</span><span>b(v)</span></span> ]
+          &nbsp;−&nbsp; D<sub>KL</sub>(p ‖ b)
+        </div>
+        <div class="math-note">第一项把“老师比参考模型更偏爱哪些词”当作奖励；第二项限制学生别偏离参考模型太远。</div>
+      </div>
+
+      <p style="margin-top:16px">标准 OPD 里两项权重固定是 1:1。<strong>G-OPD</strong> 给奖励项乘上系数 <span class="m">λ</span>：当 <strong><span class="m">λ &gt; 1</span>（奖励外推 ExOPD）</strong> 时，等于顺着“老师相对参考模型变化的方向”再往前推一步。</p>
+
+      <figure class="figure">
+        <div class="ctrl-bar">
+          <span class="ctrl-title">调节 λ 看目标分布变化</span>
+          <div class="seg-group">
+            <button class="seg-btn lam-preset" data-v="0.5">λ = 0.5 插值</button>
+            <button class="seg-btn lam-preset" data-v="1">λ = 1 标准 OPD</button>
+            <button class="seg-btn lam-preset" data-v="1.25">λ = 1.25 多域实验</button>
+            <button class="seg-btn lam-preset active" data-v="2">λ = 2 外推示例</button>
+            <span style="display:inline-flex;align-items:center;gap:8px;margin-left:4px;font-weight:800;color:var(--brand-deep)">
+              <span id="lamVal" class="mono">2.00</span>
+              <input type="range" id="lamRange" min="0" max="2.5" step="0.05" value="2">
+            </span>
+          </div>
+        </div>
+        <div class="figure-inner">
+          <div class="chart-legend">
+            <span><i class="dot" style="background:#4f86b7"></i>回答 A（老师比参考模型选得更少了：80% → 60%）</span>
+            <span><i class="dot" style="background:#07934a"></i>回答 B（老师比参考模型翻了一倍：20% → 40%）</span>
+          </div>
+          <div class="stack-row">
+            <span>参考模型 <span class="m">b</span></span>
+            <div class="stack"><div class="a" style="width:80%">80%</div><div class="b" style="width:20%">20%</div></div>
+          </div>
+          <div class="stack-row">
+            <span>Teacher <span class="m">q</span></span>
+            <div class="stack"><div class="a" style="width:60%">60%</div><div class="b" style="width:40%">40%</div></div>
+          </div>
+          <div class="stack-row">
+            <strong id="lamLabel" style="color:var(--brand-deep)">ExOPD 外推目标</strong>
+            <div class="stack"><div class="a" id="lamA" style="width:36%">36%</div><div class="b" id="lamB" style="width:64%">64%</div></div>
+          </div>
+        </div>
+        <figcaption id="lamCaption"></figcaption>
+      </figure>
+
+      <div class="grid-2" style="margin-top:18px;align-items:center">
+        <figure class="figure" style="margin-top:0">
+          <div class="figure-inner">
+            <p class="figure-title">合并数学与代码两个领域老师（λ = 1.25）</p>
+            <div id="chartGopd"></div>
+          </div>
+        </figure>
+        <div class="card">
+          <h3>外推生效的前提与风险</h3>
+          <ul>
+            <li><strong>怎么训出来的：</strong>从同一个 4B 模型出发，分别做数学 RL 和代码 RL 得到两个老师，再用原始 4B 同时做学生和参考模型，变化方向干净地反映了 RL 学到的本事；</li>
+            <li><strong>不能推太猛：</strong>单老师实验里把 <span class="m">λ</span> 拉到 1.5 就容易失稳、变长掉分——如果老师的变化里混着毛病，外推也会把毛病一起放大。</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- 4.3 -->
+    <section class="subsection">
+      <div class="subsection-head">
+        <div class="subsection-no">4.3</div>
+        <div><h2>按手上的反馈条件选方案</h2></div>
+      </div>
+
+      <div class="decision-list">
+        <div class="decision-header">
+          <span>手上的条件</span>
+          <span>训练做法</span>
+          <span>重点盯什么</span>
+          <span>代表路线</span>
+        </div>
+        <div class="decision-item">
+          <div class="decision-title">有现成强老师且能拿概率</div>
+          <div class="decision-part">标准 OPD</div>
+          <div class="decision-part">师生候选重合度、原有能力有无退化</div>
+          <div class="decision-part">GKD · 多老师按域路由（MOPD）</div>
+        </div>
+        <div class="decision-item">
+          <div class="decision-title">既有老师，也有可靠评测器</div>
+          <div class="decision-part">OPD 与 RL 联合或分阶段</div>
+          <div class="decision-part">两项指标取舍</div>
+          <div class="decision-part">先 OPD 扩范围，再接 RL 冲上限</div>
+        </div>
+        <div class="decision-item">
+          <div class="decision-title">老师是从当前基座训出的专家</div>
+          <div class="decision-part">G-OPD 调权重 λ</div>
+          <div class="decision-part">固定长度预算下是否真提分、有无变长</div>
+          <div class="decision-part">同规模多专家外推合并（ExOPD）</div>
+        </div>
+        <div class="decision-item highlight">
+          <div class="decision-title">没有外部大老师</div>
+          <div class="decision-part">制造“上下文信息差”做自蒸馏</div>
+          <div class="decision-part">去掉额外提示后普通输入下是否还有效</div>
+          <div class="decision-part">OPSD · SEED · SDFT · SSOPD</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 4.4 -->
+    <section class="subsection">
+      <div class="subsection-head">
+        <div class="subsection-no">4.4</div>
+        <div><h2>没有大老师怎么造信号：四篇代表性自蒸馏工作</h2></div>
+      </div>
+
+      <p>核心思路利用的是<strong>“闭卷做题难，开卷批改易”</strong>：让<strong>同一个模型</strong>在只看题目时当学生先生成回答，在额外塞入一段<strong>特权提示 <span class="m">c</span></strong> 时当老师给这段回答打分，把临时放在 Prompt 里的提示内化进模型权重。</p>
+
+      <figure class="figure">
+        <div class="figure-inner">
+          <svg viewBox="0 0 1000 154" width="100%" role="img" aria-label="基于上下文信息差的同策略自蒸馏统一机制">
+            <defs><marker id="arrS" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#7d9588"/></marker></defs>
+            <rect width="1000" height="154" fill="#ffffff"/>
+
+            <rect x="24" y="48" width="166" height="58" rx="7" fill="#f6f8f7" stroke="#9eb0a7" stroke-width="1.3"/>
+            <text x="107" y="74" text-anchor="middle" font-size="14" font-weight="800" fill="#1f2d27">同一个模型</text>
+            <text x="107" y="94" text-anchor="middle" font-size="12" fill="#63756c">无需更大外部 Teacher</text>
+
+            <polyline points="190,77 224,77 224,38 258,38" fill="none" stroke="#7d9588" stroke-width="1.7" marker-end="url(#arrS)"/>
+            <polyline points="224,77 224,116 258,116" fill="none" stroke="#7d9588" stroke-width="1.7" marker-end="url(#arrS)"/>
+
+            <rect x="262" y="12" width="320" height="52" rx="7" fill="#f2f7fa" stroke="#4f86b7" stroke-width="1.4"/>
+            <text x="422" y="35" text-anchor="middle" font-size="13.8" font-weight="800" fill="#2f628c">闭卷 Student：只看 [题目 x]</text>
+            <text x="422" y="54" text-anchor="middle" font-size="12" fill="#4f6370">先生成回答 ŷ，算 π_θ(· | x, ŷ&lt;t)（保留梯度）</text>
+
+            <rect x="262" y="90" width="320" height="52" rx="7" fill="#eaf9f1" stroke="#2d8a56" stroke-width="1.4"/>
+            <text x="422" y="113" text-anchor="middle" font-size="13.8" font-weight="800" fill="#175c3a">开卷 Teacher：看 [题目 x + 特权提示 c]</text>
+            <text x="422" y="132" text-anchor="middle" font-size="12" fill="#465a50">读同一段 ŷ，算 π_ref(· | x, c, ŷ&lt;t)（冻结）</text>
+
+            <polyline points="582,38 618,38 618,77 652,77" fill="none" stroke="#7d9588" stroke-width="1.7"/>
+            <polyline points="582,116 618,116 618,77" fill="none" stroke="#7d9588" stroke-width="1.7"/>
+            <line x1="618" y1="77" x2="652" y2="77" stroke="#7d9588" stroke-width="1.7" marker-end="url(#arrS)"/>
+
+            <rect x="656" y="42" width="320" height="70" rx="7" fill="#f5fcf8" stroke="#07c160" stroke-width="1.7"/>
+            <text x="816" y="71" text-anchor="middle" font-size="14" font-weight="800" fill="#175c3a">逐位置对齐两分支分布（只更新 Student）</text>
+            <text x="816" y="94" text-anchor="middle" font-size="12.2" fill="#53665c">推理上线时去掉提示 c，只用普通输入 x</text>
+          </svg>
+        </div>
+      </figure>
+
+      <div class="paper-list">
+        <!-- 01 OPSD / ROSD -->
+        <article class="card paper-insight-card">
+          <div class="paper-insight-head">
+            <span class="paper-no">01</span>
+            <span class="tag">有标准解答</span>
+            <h3>OPSD（及改进版 ROSD）：拿参考解答当开卷提示，替代高开销 RL</h3>
+          </div>
+          <div class="paper-insight-body">
+            <div class="research-chain">
+              <div class="research-chain-row"><strong>特权提示 c</strong><p>题目的标准解题过程与最终答案。</p></div>
+              <div class="research-chain-row"><strong>核心做法</strong><p>闭卷学生每题只采 1 条回答，对齐“看着标准答案批改”的自己；后续 <strong>ROSD</strong> 先定位第一句算错的位置，冻结前面正确步骤、只蒸馏错误后缀。</p></div>
+              <div class="research-chain-row"><strong>解决的问题</strong><p>单题采 1 条即可获得逐词稠密监督，避免仅靠终局对错的 RL 在难题上整组全错、拿不到梯度。</p></div>
+            </div>
+            <figure class="figure paper-fig">
+              <div class="ctrl-bar">
+                <span class="ctrl-title">原文架构与改进对比</span>
+                <div class="seg-group" data-fig-tabs="opsd">
+                  <button class="seg-btn active" type="button" data-src="images/opsd_framework.svg" data-maxw="920px" data-alt="OPSD 原文框架图" data-cap="<strong>OPSD 原文框架：</strong>同一个模型分别构造闭卷输入（只看题目 x）与开卷输入（看 x 与标准解答 y*），在学生自生成序列上逐词对齐分布，梯度只回传给学生分支。">OPSD 原文框架图</button>
+                  <button class="seg-btn" type="button" data-src="images/rosd_intro.png" data-maxw="920px" data-alt="ROSD 首错截断对比图" data-cap="<strong>ROSD 原文对比：</strong>全序列蒸馏（左下 b）可能误伤前面正确的不同解法；ROSD（右 c）定位首处错误后掩码冻结正确前缀，只对错误后缀做逐词蒸馏。">ROSD 首错截断改进图</button>
+                </div>
+              </div>
+              <div class="figure-inner">
+                <img id="img-opsd" src="images/opsd_framework.svg" alt="OPSD 原文框架图" style="max-width:920px">
+              </div>
+              <figcaption id="cap-opsd"><strong>OPSD 原文框架：</strong>同一个模型分别构造闭卷输入（只看题目 x）与开卷输入（看 x 与标准解答 y*），在学生自生成序列上逐词对齐分布，梯度只回传给学生分支。</figcaption>
+            </figure>
+          </div>
+        </article>
+
+        <!-- 02 SEED -->
+        <article class="card paper-insight-card">
+          <div class="paper-insight-head">
+            <span class="paper-no">02</span>
+            <span class="tag">有交互轨迹</span>
+            <h3>SEED：拿事后复盘经验当特权提示，细化多步 Agent 奖惩</h3>
+          </div>
+          <div class="paper-insight-body">
+            <div class="research-chain">
+              <div class="research-chain-row"><strong>特权提示 c</strong><p>模型跑完任务后，对比成败轨迹自己复盘提炼的经验规则（如“发提醒前先查上传记录”）。</p></div>
+              <div class="research-chain-row"><strong>核心做法</strong><p>把复盘经验塞回原上下文重算每个动作的概率，与无经验时的学生动作概率对齐，配合 GRPO 结果奖励联合更新并多轮刷新模型。</p></div>
+              <div class="research-chain-row"><strong>解决的问题</strong><p>把稀疏的终局成败信号细化到每一步动作，将临时放在 Prompt 里的复盘经验内化进模型权重。</p></div>
+            </div>
+            <figure class="figure paper-fig">
+              <div class="figure-inner">
+                <img src="images/seed_framework.png" alt="SEED 原文两阶段框架图" style="max-width:720px">
+              </div>
+              <figcaption><strong>SEED 原文框架：</strong>Stage 1 先从离线轨迹提炼复盘经验做冷启动；Stage 2 在线采样轨迹后提取经验塞回上下文当 Teacher 重打分，联合 RL 损失与 OPD 损失迭代自进化。</figcaption>
+            </figure>
+          </div>
+        </article>
+
+        <!-- 03 SDFT -->
+        <article class="card paper-insight-card">
+          <div class="paper-insight-head">
+            <span class="paper-no">03</span>
+            <span class="tag">有新任务示范</span>
+            <h3>SDFT：拿专家示范做上下文提示，学新技能不忘旧本事</h3>
+          </div>
+          <div class="paper-insight-body">
+            <div class="research-chain">
+              <div class="research-chain-row"><strong>特权提示 c</strong><p>新任务的专家示范或参考文档（利用模型现成的上下文学习能力）。</p></div>
+              <div class="research-chain-row"><strong>核心做法</strong><p>不拿静态示范直接跑离线 SFT，而是让学生先自己生成回答，再逐词对齐“塞了示范提示的自己”。</p></div>
+              <div class="research-chain-row"><strong>解决的问题</strong><p>无需设计奖励函数，在学生自身生成分布上对齐带示范的自己，减小离线 SFT 参数偏移过大引起的旧任务遗忘。</p></div>
+            </div>
+            <figure class="figure paper-fig">
+              <div class="figure-inner">
+                <img src="images/sdft_teaser.png" alt="SDFT 原文机制图" style="max-width:920px">
+              </div>
+              <figcaption><strong>SDFT 原文机制：</strong>左图为同一模型分饰闭卷 Student 与带示范的 Teacher；右图展示塞入示范后得到的 Teacher 分布离基座模型更近，减少了剧烈参数偏移。</figcaption>
+            </figure>
+          </div>
+        </article>
+
+        <!-- 04 SSOPD -->
+        <article class="card paper-insight-card">
+          <div class="paper-insight-head">
+            <span class="paper-no">04</span>
+            <span class="tag">只有对错判题器</span>
+            <h3>SSOPD：拿同组答对的最短回答当提示，救回错误长轨迹</h3>
+          </div>
+          <div class="paper-insight-body">
+            <div class="research-chain">
+              <div class="research-chain-row"><strong>特权提示 c</strong><p>跑 GRPO 一题采多条时，同组里自己答对的那条<strong>最短正确回答</strong>（<span class="mono">y<sub>+</sub></span>）。</p></div>
+              <div class="research-chain-row"><strong>核心做法</strong><p>挑出同组答错的长回答（<span class="mono">y<sub>−</sub></span>）取早期前缀，用垫了 <span class="mono">y<sub>+</sub></span> 的自己当老师逐词指导，并在半对半错的题目上给最高权重。</p></div>
+              <div class="research-chain-row"><strong>解决的问题</strong><p>不需要任何外部参考答案或示范，直接把同组采样的对错差异转成错误轨迹前缀上的逐词纠偏信号。</p></div>
+            </div>
+            <figure class="figure paper-fig">
+              <div class="figure-inner">
+                <img src="images/ssopd_framework.png" alt="SSOPD 原文框架图" style="max-width:840px">
+              </div>
+              <figcaption><strong>SSOPD 原文框架：</strong>复用 GRPO 同组采样结果，取组内最短正确回答 y+ 作为 Teacher 上下文，在组内错误轨迹 y− 的前缀状态上逐词蒸馏（y+ 只做上下文提示，不做 SFT 标签）。</figcaption>
+            </figure>
+          </div>
+        </article>
+      </div>
+    </section>
+  </section>
+
+  <!-- ==================== 05 实际训练怎么做 ==================== -->
+  <section class="section" id="sec-practice">
+    <div class="section-head">
+      <div class="section-no">05</div>
+      <div><h2>各家大模型实际怎么训 OPD</h2></div>
+    </div>
+
+    <!-- 5.1 两条实现路线 -->
+    <section class="subsection" style="padding-top:8px">
+      <div class="subsection-head">
+        <div class="subsection-no">5.1</div>
+        <div><h2>同一个目标的两种代码写法：如何近似与工程权衡</h2></div>
+      </div>
+
+      <p>固定学生已写出的前缀 <span class="m">s<sub>t</sub> = (x, ŷ<sub>&lt;t</sub>)</span>（即只优化当前步局部散度，相当于折扣因子 <span class="mono">γ = 0</span>），对单步 Reverse KL 求导并运用对数导数技巧（<span class="m">∇<sub>θ</sub>π<sub>θ</sub> = π<sub>θ</sub>∇<sub>θ</sub> log π<sub>θ</sub></span>），同一个目标在数学期望上自然等价出两种形式：</p>
+
+      <div class="math-card" style="margin-top:12px">
+        <div class="math-eq">
+          ∇<sub>θ</sub> D<sub>KL</sub>(π<sub>θ</sub> ‖ π<sub>T</sub>)
+          &nbsp;=&nbsp;
+          ∑<sub>v ∈ 𝒱</sub> ∇<sub>θ</sub> π<sub>θ</sub>(v | s<sub>t</sub>) log <span class="frac"><span>π<sub>θ</sub>(v | s<sub>t</sub>)</span><span>π<sub>T</sub>(v | s<sub>t</sub>)</span></span>
+          &nbsp;&nbsp;<span style="font-size:0.78em;color:#63756c;font-family:inherit">（因 ∑<sub>v</sub> ∇<sub>θ</sub>π<sub>θ</sub> = ∇<sub>θ</sub>1 = 0，常数项 +1 消去）</span>
+        </div>
+        <div class="math-eq">
+          −∇<sub>θ</sub> D<sub>KL</sub>(π<sub>θ</sub> ‖ π<sub>T</sub>)
+          &nbsp;=&nbsp;
+          𝔼<sub>v ∼ π<sub>θ</sub>(·|s<sub>t</sub>)</sub> [ (log π<sub>T</sub>(v | s<sub>t</sub>) − log π<sub>θ</sub>(v | s<sub>t</sub>)) · ∇<sub>θ</sub> log π<sub>θ</sub>(v | s<sub>t</sub>) ]
+        </div>
+        <div class="math-note">上式直接对词表求和（<strong>解析路径</strong>）；下式改写为学生分布下的期望（<strong>策略梯度路径</strong>）——工业界两种主流写法正是分别对这两条路径做工程近似。</div>
+      </div>
+
+      <div class="grid-2" style="margin-top:18px;align-items:stretch">
+        <!-- 路线一：全词表 / Top-k 近似 -->
+        <article class="card">
+          <span class="tag">路线一 · 全词表求和 → Top-k 截断近似</span>
+          <h3>在“词表维度”压缩解析求和</h3>
+          <div class="approx-steps">
+            <div class="approx-step">
+              <div class="approx-step-title">① 精确全词表求和（Exact Full-Vocab）</div>
+              <p>直接遍历全部 <span class="m">|𝒱| ≈ 15万</span> 词计算解析 Reverse KL：</p>
+              <div class="eq-sub">
+                D<sub>KL</sub>(π<sub>θ</sub> ‖ π<sub>T</sub>) = ∑<sub>v ∈ 𝒱</sub> π<sub>θ</sub>(v | s<sub>t</sub>) log <span class="frac"><span>π<sub>θ</sub>(v | s<sub>t</sub>)</span><span>π<sub>T</sub>(v | s<sub>t</sub>)</span></span>
+              </div>
+              <p>单步采样方差为 <strong>0</strong>，除学生刚选的词外，老师对所有候选的相对偏好一并回传；但 <span class="mono">[B, T, |𝒱|]</span> 张量显存与通信开销极大。</p>
+            </div>
+
+            <div class="approx-step">
+              <div class="approx-step-title">② Top-k 截断近似（如 k = 64 ~ 128）</div>
+              <p>利用 LLM 下一词分布极度尖锐的特性（前 64～128 词占 <strong>97%～99%+</strong> 概率质量），仅保留高概率子集 <span class="m">𝒱<sub>k</sub></span> 重归一化（或将剩余长尾合并为 1 个残差桶 <span class="mono">tail</span>）再求解析和：</p>
+              <div class="eq-sub">
+                D<sub>KL</sub><sup>(k)</sup> = ∑<sub>v ∈ 𝒱<sub>k</sub></sub> π̃<sub>θ</sub>(v | s<sub>t</sub>) log <span class="frac"><span>π̃<sub>θ</sub>(v | s<sub>t</sub>)</span><span>π̃<sub>T</sub>(v | s<sub>t</sub>)</span></span>
+              </div>
+              <p><strong>近似要点：</strong>Reverse KL 按学生权重 <span class="m">π<sub>θ</sub></span> 惩罚，故 <span class="m">𝒱<sub>k</sub></span> 通常取<strong>学生 Top-k</strong> 或<strong>师生并集</strong>，避免漏罚学生误给高概率的错词；通信压缩 <strong>&gt;1,100×</strong>，但两端仍需传输并对齐 Top-k 索引。</p>
+            </div>
+          </div>
+
+          <div class="note-box">
+            <strong>绕开全词表显存墙的两条路：</strong>① 做 Top-k 截断（牺牲极少量尾部精度换通信压缩，仍需双端索引对齐）；② 坚持不截断，则需像 DeepSeek-V4（5.2 节）那样只缓存末层隐状态、训练时按老师分桶动态过预测头。
+          </div>
+        </article>
+
+        <!-- 路线二：采样词优势 + PPO/GRPO 裁剪 -->
+        <article class="card accent">
+          <span class="tag">路线二 · 采样词优势 + PPO/GRPO 裁剪</span>
+          <h3>三步近似：把 KL 彻底变成标准 RL 策略梯度</h3>
+          <div class="approx-steps">
+            <div class="approx-step">
+              <div class="approx-step-title">① 单样本蒙特卡洛（1-Sample MC）</div>
+              <p>直接复用 Rollout 采出的 <strong>1 个词 <span class="m">y<sub>t</sub> ∼ π<sub>θ</sub></span></strong> 估算全词表期望，把对数概率差冻结为逐词优势：</p>
+              <div class="eq-sub">
+                −∇<sub>θ</sub> D<sub>KL</sub> ≈ Â<sub>t</sub> · ∇<sub>θ</sub> log π<sub>θ</sub>(y<sub>t</sub> | s<sub>t</sub>),&nbsp;&nbsp;
+                Â<sub>t</sub> = sg(log π<sub>T</sub> − log π<sub>θ</sub>)
+              </div>
+              <p><strong>期望无偏：</strong>老师比学生更爱 <span class="m">y<sub>t</sub></span> 时 <span class="m">Â<sub>t</sub> &gt; 0</span>（抬高），反之 <span class="m">Â<sub>t</sub> &lt; 0</span>（压低）。</p>
+            </div>
+
+            <div class="approx-step">
+              <div class="approx-step-title">② 重要性采样（IS，兼容异步滞后与多步复用）</div>
+              <p>实际训练中采样策略 <span class="m">π<sub>old</sub></span> 与更新策略 <span class="m">π<sub>θ</sub></span> 存在步差，引入比率 <span class="m">r<sub>t</sub>(θ) = π<sub>θ</sub>(y<sub>t</sub>|s<sub>t</sub>) / π<sub>old</sub>(y<sub>t</sub>|s<sub>t</sub>)</span>，并将优势冻结为 <span class="mono">Â<sub>t</sub> = log π<sub>T</sub> − log π<sub>old</sub></span>（在 <span class="m">θ = θ<sub>old</sub></span> 处梯度完全一致）。</p>
+            </div>
+
+            <div class="approx-step">
+              <div class="approx-step-title">③ PPO / GRPO 比率裁剪（压住单样本方差）</div>
+              <p>学生偶采“老师极低概率词”时会爆出极大负优势；外层套裁剪把更新锁在信任域内：</p>
+              <div class="eq-sub">
+                ℒ<sub>clip</sub>(θ) = −<span class="frac"><span>1</span><span>T</span></span> ∑<sub>t=1</sub><sup>T</sup> min(r<sub>t</sub>(θ)Â<sub>t</sub>, clip(r<sub>t</sub>(θ), 1−ε, 1+ε)Â<sub>t</sub>)
+              </div>
+            </div>
+          </div>
+
+          <div class="pitfall-box">
+            <strong>关键实现细节（不可漏 <span class="mono">sg(·)</span>）：</strong><span class="m">Â<sub>t</sub></span> 必须做 Stop-Gradient 只当权重。若直接拿 <span class="mono">log π<sub>θ</sub>(y<sub>t</sub>) − log π<sub>T</sub>(y<sub>t</sub>)</span> 求导，因 <span class="m">𝔼[∇<sub>θ</sub> log π<sub>θ</sub>] = 0</span>，期望梯度恒为零。
+          </div>
+        </article>
+      </div>
+
+      <!-- GRPO vs 采样词近似 OPD 公式逐项对照 -->
+      <div class="formula-cmp">
+        <div class="formula-cmp-head">公式逐项对照：标准 GRPO vs 采样词近似 OPD（虚线框裁剪外壳完全一致，仅替换优势项）</div>
+        <div class="formula-cmp-body">
+          <div class="formula-row">
+            <span class="formula-badge is-grpo">标准 GRPO</span>
+            <div class="formula-expr">
+              ℒ<sub>GRPO</sub>(θ) = −<span class="frac"><span>1</span><span>G</span></span>∑<sub>i=1</sub><sup>G</sup><span class="frac"><span>1</span><span>|y<sup>(i)</sup>|</span></span>∑<sub>t</sub>
+              <span class="eq-same">min( r<sub>i,t</sub>(θ)·<span class="eq-diff-grpo">Â<sub>i</sub><sup>GRPO</sup></span> , clip(r<sub>i,t</sub>(θ), 1−ε, 1+ε)·<span class="eq-diff-grpo">Â<sub>i</sub><sup>GRPO</sup></span> )</span>
+              <span class="formula-def">其中 <span class="eq-diff-grpo">Â<sub>i</sub><sup>GRPO</sup> = (R<sub>i</sub> − mean({R<sub>j</sub>})) / std({R<sub>j</sub>})</span>：需同组采 G 条对比，整条回答共用 1 个稀疏标量。</span>
+            </div>
+          </div>
+
+          <div class="formula-row is-opd">
+            <span class="formula-badge is-opd">采样词 OPD</span>
+            <div class="formula-expr">
+              ℒ<sub>OPD</sub>(θ) = −<span class="frac"><span>1</span><span>T</span></span>∑<sub>t=1</sub><sup>T</sup>
+              <span class="eq-same">min( r<sub>t</sub>(θ)·<span class="eq-diff-opd">Â<sub>t</sub><sup>OPD</sup></span> , clip(r<sub>t</sub>(θ), 1−ε, 1+ε)·<span class="eq-diff-opd">Â<sub>t</sub><sup>OPD</sup></span> )</span>
+              <span class="formula-def">其中 <span class="eq-diff-opd">Â<sub>t</sub><sup>OPD</sup> = sg(log π<sub>T</sub>(y<sub>t</sub>|s<sub>t</sub>) − log π<sub>old</sub>(y<sub>t</sub>|s<sub>t</sub>))</span>：单条即可算，每个位置各自 1 个稠密标量。</span>
+            </div>
+          </div>
+
+          <div class="formula-takeaways">
+            <div><strong>① 外壳一字不改 → 零改造复用异步 RL 框架：</strong><span class="mono">r<sub>t</sub>(θ)</span> 与裁剪逻辑直接复用现成 <span class="mono">verl</span> / <span class="mono">OpenRLHF</span> / 异步 GRPO 管线，仅替换优势计算，天然兼容异步采样滞后与多轮 Mini-batch 复用。</div>
+            <div><strong>② 仅增 1 个标量输入 → 避开通信与全词表显存墙：</strong>每词只需从老师取 1 个 <span class="mono">log π<sub>T</sub>(y<sub>t</sub>)</span>（8K 序列仅 32 KB，省 15 万倍），Learner 端免物化 <span class="mono">[B, T, |𝒱|]</span>（可用 Fused Cross-Entropy 跑更长思维链），Teacher 独立 FP8 Prefill 或仅返 <span class="mono">logprobs</span> 即可解耦部署。</div>
+            <div><strong>③ 优势项同位替换 → 轻松叠加外部奖励与多老师：</strong><span class="mono">Â<sub>t</sub><sup>OPD</sup></span> 与 <span class="mono">Â<sub>i</sub><sup>GRPO</sup></span> 同为 <span class="mono">[B, T]</span> 标量，直接写 <span class="mono">Â<sub>t</sub> = Â<sub>t</sub><sup>OPD</sup> + β·Â<sub>i</sub><sup>GRPO</sup></span> 即可混训 OPD + ORM/RLVR，且多老师合流无需在 Learner 端缓存隐状态或动态换挂预测头。</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 三路线近似范围与 8K 序列传输体积直观对比图 -->
+      <figure class="figure">
+        <div class="figure-inner">
+          <p class="figure-title">同一前缀 s<sub>t</sub> 下，三种写法的近似范围与单条 8K 序列通信体积对比（以 |𝒱| = 15万、FP32 计）</p>
+          <svg viewBox="0 0 1000 318" width="100%" role="img" aria-label="全词表直接求和、Top-k 截断近似与采样词优势 PPO/GRPO 三种写法的近似机制与数据传输对比">
+            <defs>
+              <marker id="arrApG" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+                <path d="M0,0 L10,5 L0,10 z" fill="#8aa094"/>
+              </marker>
+              <marker id="arrApB" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+                <path d="M0,0 L10,5 L0,10 z" fill="#4f86b7"/>
+              </marker>
+              <marker id="arrApGr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+                <path d="M0,0 L10,5 L0,10 z" fill="#07934a"/>
+              </marker>
+            </defs>
+            <rect width="1000" height="318" fill="#ffffff"/>
+
+            <!-- Lane 1: Full-Vocab Exact -->
+            <rect x="14" y="14" width="972" height="86" rx="8" fill="#fbfcfb" stroke="#dce8e1" stroke-width="1.2"/>
+            <text x="28" y="49" font-size="13.8" font-weight="800" fill="#364940">① 全词表直接求和</text>
+            <text x="28" y="71" font-size="12" fill="#63756c">Exact Full-Vocab</text>
+
+            <rect x="196" y="28" width="180" height="58" rx="6" fill="#ffffff" stroke="#b9cbc1" stroke-width="1.2"/>
+            <text x="286" y="46" text-anchor="middle" font-size="11.6" font-weight="700" fill="#364940">遍历全部 |𝒱| ≈ 15万词</text>
+            <g transform="translate(212,53)">
+              <rect x="0" y="0" width="9" height="25" rx="1.5" fill="#4f86b7"/>
+              <rect x="13" y="5" width="9" height="20" rx="1.5" fill="#4f86b7"/>
+              <rect x="26" y="9" width="9" height="16" rx="1.5" fill="#4f86b7"/>
+              <rect x="39" y="13" width="9" height="12" rx="1.5" fill="#4f86b7"/>
+              <rect x="52" y="16" width="9" height="9" rx="1.5" fill="#5e93c2"/>
+              <rect x="65" y="18" width="9" height="7" rx="1.5" fill="#6ea0cc"/>
+              <rect x="78" y="19" width="9" height="6" rx="1.5" fill="#7eaed6"/>
+              <rect x="91" y="20" width="9" height="5" rx="1.5" fill="#8ebae0"/>
+              <rect x="104" y="21" width="9" height="4" rx="1.5" fill="#9bc3e5"/>
+              <rect x="117" y="21" width="9" height="4" rx="1.5" fill="#a8cce9"/>
+              <rect x="130" y="22" width="9" height="3" rx="1.5" fill="#b4d4ed"/>
+              <rect x="143" y="22" width="9" height="3" rx="1.5" fill="#bfdcf1"/>
+            </g>
+
+            <line x1="376" y1="57" x2="404" y2="57" stroke="#8aa094" stroke-width="1.7" marker-end="url(#arrApG)"/>
+
+            <rect x="408" y="28" width="246" height="58" rx="6" fill="#fdeeee" stroke="#e29aa2" stroke-width="1.3"/>
+            <text x="531" y="51" text-anchor="middle" font-size="12.2" font-weight="800" fill="#9c303a">传/存 [T, 150K] 全词表张量</text>
+            <text x="531" y="72" text-anchor="middle" font-size="11.6" font-weight="700" fill="#7f2931">单条 8K 序列 ≈ 4.6 GB（FP32）</text>
+
+            <line x1="654" y1="57" x2="682" y2="57" stroke="#8aa094" stroke-width="1.7" marker-end="url(#arrApG)"/>
+
+            <rect x="686" y="28" width="286" height="58" rx="6" fill="#ffffff" stroke="#c8d6cf" stroke-width="1.2"/>
+            <text x="829" y="51" text-anchor="middle" font-size="12.2" font-weight="800" fill="#364940">精确解析和：单步采样方差 = 0</text>
+            <text x="829" y="72" text-anchor="middle" font-size="11.5" fill="#63756c">显存/通信最重，需定制隐状态调度（见 5.2）</text>
+
+            <!-- Lane 2: Top-k Truncation -->
+            <rect x="14" y="116" width="972" height="86" rx="8" fill="#f7fbfe" stroke="#c9dfee" stroke-width="1.2"/>
+            <text x="28" y="151" font-size="13.8" font-weight="800" fill="#2f628c">② Top-k 截断近似</text>
+            <text x="28" y="173" font-size="12" fill="#4f6370">如 k = 64 ~ 128</text>
+
+            <rect x="196" y="130" width="180" height="58" rx="6" fill="#ffffff" stroke="#9fc2de" stroke-width="1.2"/>
+            <text x="286" y="148" text-anchor="middle" font-size="11.6" font-weight="700" fill="#2f628c">保留前 k 词 + 尾部合并</text>
+            <g transform="translate(212,155)">
+              <rect x="0" y="0" width="9" height="25" rx="1.5" fill="#4f86b7"/>
+              <rect x="13" y="5" width="9" height="20" rx="1.5" fill="#4f86b7"/>
+              <rect x="26" y="9" width="9" height="16" rx="1.5" fill="#4f86b7"/>
+              <rect x="39" y="13" width="9" height="12" rx="1.5" fill="#4f86b7"/>
+              <rect x="55" y="4" width="97" height="21" rx="3" fill="#f2f5f3" stroke="#b9cbc1" stroke-width="1" stroke-dasharray="3 2"/>
+              <text x="103" y="18" text-anchor="middle" font-size="10.2" font-weight="700" fill="#63756c">截断 / 归入尾部桶</text>
+            </g>
+
+            <line x1="376" y1="159" x2="404" y2="159" stroke="#4f86b7" stroke-width="1.7" marker-end="url(#arrApB)"/>
+
+            <rect x="408" y="130" width="246" height="58" rx="6" fill="#edf5fb" stroke="#8eb7d9" stroke-width="1.3"/>
+            <text x="531" y="153" text-anchor="middle" font-size="12.2" font-weight="800" fill="#2f628c">传 [T, 64] 词 ID + LogProb</text>
+            <text x="531" y="174" text-anchor="middle" font-size="11.6" font-weight="700" fill="#3f6b8e">单条 8K 序列 ≈ 4 MB（压缩 &gt;1,100×）</text>
+
+            <line x1="654" y1="159" x2="682" y2="159" stroke="#4f86b7" stroke-width="1.7" marker-end="url(#arrApB)"/>
+
+            <rect x="686" y="130" width="286" height="58" rx="6" fill="#ffffff" stroke="#9fc2de" stroke-width="1.2"/>
+            <text x="829" y="153" text-anchor="middle" font-size="12.2" font-weight="800" fill="#2f628c">子集解析和：方差极低、保留多候选</text>
+            <text x="829" y="174" text-anchor="middle" font-size="11.5" fill="#4f6370">仍需对齐双端 Top-k 索引并重归一化</text>
+
+            <!-- Lane 3: Sampled-Token + PPO/GRPO Clip -->
+            <rect x="14" y="218" width="972" height="86" rx="8" fill="#f3fbf6" stroke="#07c160" stroke-width="1.6"/>
+            <text x="28" y="253" font-size="13.8" font-weight="800" fill="#175c3a">③ 采样词 + PPO/GRPO</text>
+            <text x="28" y="275" font-size="12" font-weight="700" fill="#07934a">1-Sample MC + Clip</text>
+
+            <rect x="196" y="232" width="180" height="58" rx="6" fill="#ffffff" stroke="#8ad4ad" stroke-width="1.3"/>
+            <text x="286" y="250" text-anchor="middle" font-size="11.6" font-weight="800" fill="#175c3a">仅取已采出的 1 个词 y_t</text>
+            <g transform="translate(212,258)">
+              <rect x="0" y="0" width="9" height="25" rx="1.5" fill="#dce6e0"/>
+              <rect x="13" y="5" width="9" height="20" rx="1.5" fill="#dce6e0"/>
+              <rect x="26" y="9" width="9" height="16" rx="1.5" fill="#07c160"/>
+              <rect x="39" y="13" width="9" height="12" rx="1.5" fill="#dce6e0"/>
+              <rect x="52" y="16" width="9" height="9" rx="1.5" fill="#e5ede8"/>
+              <rect x="65" y="18" width="9" height="7" rx="1.5" fill="#e5ede8"/>
+              <rect x="78" y="19" width="9" height="6" rx="1.5" fill="#ebf1ed"/>
+              <rect x="91" y="20" width="9" height="5" rx="1.5" fill="#ebf1ed"/>
+              <rect x="104" y="21" width="9" height="4" rx="1.5" fill="#eff4f1"/>
+              <rect x="117" y="21" width="9" height="4" rx="1.5" fill="#eff4f1"/>
+              <rect x="130" y="22" width="9" height="3" rx="1.5" fill="#f2f6f4"/>
+              <rect x="143" y="22" width="9" height="3" rx="1.5" fill="#f2f6f4"/>
+              <polyline points="30.5,7 30.5,2 50,2" fill="none" stroke="#07934a" stroke-width="1.2"/>
+              <text x="54" y="6.5" font-size="10.5" font-weight="800" fill="#07934a">采样词 y_t</text>
+            </g>
+
+            <line x1="376" y1="261" x2="404" y2="261" stroke="#07934a" stroke-width="1.7" marker-end="url(#arrApGr)"/>
+
+            <rect x="408" y="232" width="246" height="58" rx="6" fill="#eaf9f1" stroke="#2d8a56" stroke-width="1.4"/>
+            <text x="531" y="255" text-anchor="middle" font-size="12.2" font-weight="800" fill="#175c3a">只传 [T, 1] 单个 log π_T(y_t)</text>
+            <text x="531" y="276" text-anchor="middle" font-size="11.6" font-weight="800" fill="#07934a">单条 8K 序列 = 32 KB（压缩 150,000×）</text>
+
+            <line x1="654" y1="261" x2="682" y2="261" stroke="#07934a" stroke-width="1.7" marker-end="url(#arrApGr)"/>
+
+            <rect x="686" y="232" width="286" height="58" rx="6" fill="#07c160"/>
+            <text x="829" y="255" text-anchor="middle" font-size="12.2" font-weight="800" fill="#ffffff">Â_t 喂入 PPO/GRPO 裁剪（零改造复用）</text>
+            <text x="829" y="276" text-anchor="middle" font-size="11.5" font-weight="700" fill="#ffffff">单步有采样方差，靠 Clip + 批大小稳住</text>
+          </svg>
+        </div>
+        <figcaption><strong>直观对比：</strong>三者优化的是同一个 Reverse KL 期望梯度，差别在于压缩维度——Top-k 在<strong>词表宽度</strong>上做截断，采样词优势则直接压成<strong>单个标量</strong>，把跨节点传输从 GB 级降到 KB 级。</figcaption>
+      </figure>
+
+      <!-- 选型对照表 -->
+      <div class="table-wrap" style="margin-top:18px">
+        <table>
+          <thead>
+            <tr>
+              <th>实现写法</th>
+              <th>近似机制</th>
+              <th class="c">8K 序列传输 (FP32)</th>
+              <th>单步方差与稳定性</th>
+              <th>工程定位与代表落地</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>全词表直接求和</strong></td>
+              <td>精确解析和（无近似）</td>
+              <td class="c">~4.6 GB</td>
+              <td>方差为 0，单步梯度最稳</td>
+              <td>需定制显存/隐状态调度（DeepSeek-V4、Qwen3）</td>
+            </tr>
+            <tr>
+              <td><strong>Top-k 截断近似</strong></td>
+              <td>词表维截断至前 k 词 + 尾部合并</td>
+              <td class="c">~4 MB (k=64)</td>
+              <td>极低方差，保留多候选信息</td>
+              <td>折中方案，需两端对齐词表索引（<span class="mono">verl</span> Top-k）</td>
+            </tr>
+            <tr>
+              <td><strong style="color:var(--brand-deep)">采样词 + PPO/GRPO</strong></td>
+              <td>1-Sample MC + IS 校正 + 比率裁剪</td>
+              <td class="c ok-cell">32 KB</td>
+              <td>单步有方差，靠 Clip / 约束兜底</td>
+              <td><strong>工程最轻</strong>，直接复用异步 GRPO 并叠加 ORM（MiMo-V2-Flash、Tinker）</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="callout">工程选型一句话：有能力做底层显存调度、追求单步零方差时走<strong>全词表 / Top-k</strong>（见 5.2 DeepSeek-V4、5.4 Qwen3）；追求<strong>极低通信显存、无缝复用异步 GRPO 管线并灵活叠加外部奖励</strong>时，<strong>采样词优势 + PPO/GRPO 裁剪</strong>性价比最高（见 5.3 MiMo-V2-Flash）。</div>
+    </section>
+
+    <!-- 5.2 DeepSeek-V4 -->
+    <section class="subsection">
+      <div class="subsection-head">
+        <div class="subsection-no">5.2</div>
+        <div><h2>DeepSeek-V4：用多专家全词表 OPD 替代混合 RL</h2></div>
+      </div>
+
+      <div class="research-chain">
+        <div class="research-chain-row"><strong>核心定位</strong><p>先分头用 SFT + GRPO 训出数学、代码、Agent 及不同思考档位等 <strong>40+ 个专长老师</strong>（支持异构架构），最后用多老师 OPD <strong>直接替代过去的混合 RL 阶段</strong>，合流成统一模型。</p></div>
+        <div class="research-chain-row"><strong>训练写法</strong><p>统一学生异步在线生成轨迹，按任务路由给对应老师，算<strong>全词表加权 Reverse KL</strong>，兼顾零采样方差与多领域无冲突合流。</p></div>
+        <div class="research-chain-row"><strong>省显存工程</strong><p>老师权重放分布式存储按需分片加载，前向<strong>只缓存几千维末层隐状态</strong>（不落盘超 10 万维全词表 Logits）；训练时<strong>按老师 ID 排序分桶凑 Batch</strong>，显存每次最多只挂 <strong>1 个</strong>老师预测头动态还原 Logits。</p></div>
+      </div>
+
+      <figure class="figure paper-fig">
+        <div class="figure-inner">
+          <svg viewBox="0 0 1000 246" width="100%" role="img" aria-label="DeepSeek-V4 多老师全词表 OPD 与隐状态缓存调度流程">
+            <defs>
+              <marker id="arrDS" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+                <path d="M0,0 L10,5 L0,10 z" fill="#7d9588"/>
+              </marker>
+            </defs>
+            <rect width="1000" height="246" fill="#ffffff"/>
+
+            <!-- Left: 40+ Teachers in Distributed Storage -->
+            <rect x="16" y="14" width="208" height="218" rx="8" fill="#f8fbf9" stroke="#bfd8c9" stroke-width="1.3" stroke-dasharray="5 3"/>
+            <text x="120" y="35" text-anchor="middle" font-size="13.2" font-weight="800" fill="#175c3a">分布式存储：40+ 专长老师</text>
+            <text x="120" y="52" text-anchor="middle" font-size="11.3" fill="#63756c">各领域独立 SFT + GRPO（可异构）</text>
+
+            <rect x="30" y="64" width="180" height="30" rx="5" fill="#ffffff" stroke="#4f86b7" stroke-width="1.2"/>
+            <text x="120" y="84" text-anchor="middle" font-size="12.2" font-weight="700" fill="#2f628c">数学 / 推理专家 π_E1</text>
+
+            <rect x="30" y="101" width="180" height="30" rx="5" fill="#ffffff" stroke="#4f86b7" stroke-width="1.2"/>
+            <text x="120" y="121" text-anchor="middle" font-size="12.2" font-weight="700" fill="#2f628c">代码 / Agent 专家 π_E2</text>
+
+            <rect x="30" y="138" width="180" height="30" rx="5" fill="#ffffff" stroke="#4f86b7" stroke-width="1.2"/>
+            <text x="120" y="158" text-anchor="middle" font-size="12.2" font-weight="700" fill="#2f628c">通用指令与写作专家 π_E3</text>
+
+            <rect x="30" y="175" width="180" height="30" rx="5" fill="#ffffff" stroke="#4f86b7" stroke-width="1.2"/>
+            <text x="120" y="195" text-anchor="middle" font-size="12.2" font-weight="700" fill="#2f628c">不同思考长度档位专家 …</text>
+
+            <text x="120" y="223" text-anchor="middle" font-size="11" font-weight="700" fill="#4f6370">权重卸载存储 · 前向按需分片加载</text>
+
+            <!-- Top Lane: Student Online Rollout -->
+            <rect x="260" y="18" width="240" height="64" rx="7" fill="#f2f7fa" stroke="#4f86b7" stroke-width="1.4"/>
+            <text x="380" y="44" text-anchor="middle" font-size="13.5" font-weight="800" fill="#2f628c">① Student 异步在线采样轨迹</text>
+            <text x="380" y="65" text-anchor="middle" font-size="11.8" fill="#4f6370">生成自采样回答 ŷ，按领域路由老师</text>
+
+            <line x1="500" y1="50" x2="536" y2="50" stroke="#7d9588" stroke-width="1.7" marker-end="url(#arrDS)"/>
+
+            <rect x="540" y="18" width="218" height="64" rx="7" fill="#f2f7fa" stroke="#4f86b7" stroke-width="1.4"/>
+            <text x="649" y="44" text-anchor="middle" font-size="13.5" font-weight="800" fill="#2f628c">Student 全词表分布</text>
+            <text x="649" y="65" text-anchor="middle" font-size="12" fill="#4f6370">π_θ(· | s_t)（保留梯度回传）</text>
+
+            <!-- Vertical arrow from Student Rollout to Teacher Forward -->
+            <line x1="380" y1="82" x2="380" y2="105" stroke="#7d9588" stroke-width="1.6" marker-end="url(#arrDS)"/>
+            <!-- Arrow from Distributed Teachers to Teacher Forward -->
+            <line x1="224" y1="162" x2="256" y2="162" stroke="#7d9588" stroke-width="1.7" marker-end="url(#arrDS)"/>
+
+            <!-- Bottom Lane Step 2: Cache only Hidden States -->
+            <rect x="260" y="109" width="240" height="120" rx="7" fill="#f5fcf8" stroke="#2d8a56" stroke-width="1.5"/>
+            <text x="380" y="132" text-anchor="middle" font-size="13.4" font-weight="800" fill="#175c3a">② 老师前向：只缓存末层隐状态</text>
+
+            <rect x="276" y="144" width="44" height="21" rx="3.5" fill="#07c160"/>
+            <text x="327" y="159" font-size="11.6" font-weight="800" fill="#175c3a">h_t（~7K 维）✓ 仅缓存此项</text>
+
+            <rect x="276" y="173" width="208" height="22" rx="3.5" fill="#fdeeee" stroke="#e5a4aa" stroke-width="1.1" stroke-dasharray="3 2"/>
+            <text x="380" y="188" text-anchor="middle" font-size="11.3" font-weight="700" fill="#a13a44">✘ 不落盘 &gt;100K 维全词表 Logits</text>
+
+            <text x="380" y="216" text-anchor="middle" font-size="11.2" fill="#53665c">用几千维隐状态替代十余万维词表张量，避开存储瓶颈</text>
+
+            <line x1="500" y1="169" x2="536" y2="169" stroke="#7d9588" stroke-width="1.7" marker-end="url(#arrDS)"/>
+
+            <!-- Bottom Lane Step 3: Bucket by Teacher ID -->
+            <rect x="540" y="109" width="218" height="120" rx="7" fill="#eaf9f1" stroke="#07c160" stroke-width="1.6"/>
+            <text x="649" y="132" text-anchor="middle" font-size="13.4" font-weight="800" fill="#175c3a">③ 按老师 ID 排序分桶派发</text>
+
+            <rect x="554" y="144" width="190" height="32" rx="5" fill="#ffffff" stroke="#9fd8b9" stroke-width="1.2"/>
+            <text x="649" y="165" text-anchor="middle" font-size="12.1" font-weight="800" fill="#175c3a">显存每次只驻留 1 个预测头</text>
+
+            <text x="649" y="196" text-anchor="middle" font-size="11.8" font-weight="700" fill="#364940">现场乘 h_t 动态还原 π_Ei(· | s_t)</text>
+            <text x="649" y="215" text-anchor="middle" font-size="11.1" fill="#63756c">后台异步切换参数，不阻塞计算</text>
+
+            <!-- Convergence Arrows into Right Box -->
+            <polyline points="758,50 778,50 778,124 794,124" fill="none" stroke="#7d9588" stroke-width="1.7"/>
+            <polyline points="758,169 778,169 778,124" fill="none" stroke="#7d9588" stroke-width="1.7"/>
+            <line x1="778" y1="124" x2="794" y2="124" stroke="#7d9588" stroke-width="1.7" marker-end="url(#arrDS)"/>
+
+            <!-- Rightmost Box: Full-Vocab Reverse KL Consolidation -->
+            <rect x="798" y="48" width="186" height="152" rx="8" fill="#f5fcf8" stroke="#07c160" stroke-width="1.8"/>
+            <text x="891" y="76" text-anchor="middle" font-size="13.8" font-weight="800" fill="#175c3a">④ 全词表 Reverse KL</text>
+            <text x="891" y="101" text-anchor="middle" font-size="13" font-weight="700" fill="#1c2e3e">∑ w_i · D_KL(π_θ ‖ π_Ei)</text>
+            <text x="891" y="123" text-anchor="middle" font-size="11.4" fill="#53665c">替代混合 RL 阶段</text>
+
+            <rect x="816" y="142" width="150" height="40" rx="6" fill="#07c160"/>
+            <text x="891" y="167" text-anchor="middle" font-size="13.2" font-weight="800" fill="#ffffff">统一模型 DeepSeek-V4</text>
+          </svg>
+        </div>
+        <figcaption><strong>DeepSeek-V4 全词表 OPD 架构：</strong>先分头训透各科 RL 专家，再通过“只缓存末层隐状态 + 按老师编号分桶动态过预测头”的调度设计，以极低显存开销实现数十个大老师的全词表合流。</figcaption>
+      </figure>
+    </section>
+
+    <!-- 5.3 小米 MiMo-V2-Flash -->
+    <section class="subsection">
+      <div class="subsection-head">
+        <div class="subsection-no">5.3</div>
+        <div><h2>小米 MiMo-V2-Flash：基于异步 GRPO 的多老师迭代蒸馏（MOPD）</h2></div>
+      </div>
+
+      <div class="research-chain">
+        <div class="research-chain-row"><strong>核心定位</strong><p>面向总参 309B、激活 15B 的轻量高速 MoE，把搜索 Agent、代码 Agent、数学、推理、安全等独立 RL 领域老师同时合入一个学生模型。</p></div>
+        <div class="research-chain-row"><strong>训练写法</strong><p>直接复用异步 GRPO 框架，保留 PPO 裁剪损失，把稀疏整句优势换成采样词概率差 <span class="mono">Â<sub>t</sub> = log π<sub>T</sub> − log π<sub>old</sub></span>（对应老师单次 Prefill 给出的逐词奖励），并可叠加终局结果奖励（ORM）。</p></div>
+        <div class="research-chain-row"><strong>工程与闭环</strong><p>多轮工具返回文本掩码置零；训练初期可用师生混合软分布平滑过渡；学生合流变强后<strong>反向替换基座</strong>（图中 <span class="mono">Replace</span> 回路），继续训下一轮领域老师形成迭代闭环。</p></div>
+      </div>
+
+      <figure class="figure paper-fig">
+        <div class="figure-inner">
+          <img src="images/mimo_post_training.png" alt="MiMo-V2-Flash 原文三阶段后训练流程" style="max-width:900px">
+        </div>
+        <figcaption><strong>MiMo-V2-Flash 原文流程：</strong>Stage 1 SFT → Stage 2 分领域独立训 RL 老师 → Stage 3 学生在线采样后由领域老师单次 Prefill 给逐词奖励（可叠加 ORM 结果奖励），训强后通过 Replace 回路替换基座循环进化。</figcaption>
+      </figure>
+    </section>
+
+    <!-- 5.4 阿里 Qwen3 -->
+    <section class="subsection">
+      <div class="subsection-head">
+        <div class="subsection-no">5.4</div>
+        <div><h2>阿里 Qwen3：两阶段“强到弱”蒸馏批量带出轻量模型</h2></div>
+      </div>
+
+      <div class="research-chain">
+        <div class="research-chain-row"><strong>核心定位</strong><p>前两家侧重同量级多专家合流，Qwen3 解决<strong>跨尺寸强到弱迁移</strong>——只给 235B / 32B 旗舰跑四阶段 RL，再由旗舰批量带出 0.6B～14B（及 30B-A3B）全套轻量模型。</p></div>
+        <div class="research-chain-row"><strong>两阶段写法</strong><p>第一阶段<strong>离线蒸馏</strong>用旗舰合成数据教会小模型 <span class="mono">/think</span> 与 <span class="mono">/no_think</span> 双模式格式；第二阶段 <strong>On-Policy 蒸馏</strong>让小模型在线生成推理轨迹，逐位置对齐旗舰老师的全词表 Logits。</p></div>
+        <div class="research-chain-row"><strong>设计原因</strong><p>小模型直接跑纯 RL 遇到难题常整组全错、奖励全 0 拿不到梯度；纯离线硬背大模型长思维链又容易在自生成时跑偏。先离线立格式、再在自身轨迹上在线对齐分布，兼顾了冷启动与生成一致性。</p></div>
+      </div>
+
+      <figure class="figure paper-fig">
+        <div class="figure-inner">
+          <img src="images/qwen3_pipeline.svg" alt="Qwen3 原文后训练管线图" style="max-width:840px">
+        </div>
+        <figcaption><strong>Qwen3 原文后训练管线：</strong>上半部分旗舰模型跑完整四阶段 RL；下半部分轻量模型跳过繁重 RL，直接通过“离线定双模式格式 + 在线对齐 Logits”的强到弱蒸馏（Strong-to-Weak Distillation）获得推理能力。</figcaption>
+      </figure>
+    </section>
+  </section>
+
+</main>
+
+<footer class="footer" id="sec-end">
+  <div class="page">
+    <h2>总结</h2>
+    <div class="card accent" style="margin-top:18px">
+      <ul>
+        <li><strong>核心思路：</strong>让学生先自己生成，老师在学生写出的前缀上逐位置给概率指导，解决离线示范的曝光偏差。</li>
+        <li><strong>两项独立选择：</strong>On-Policy 决定序列谁生成，KL 方向决定分布怎么比；小模型容量受限时 Reverse KL 更利于集中学好主峰。</li>
+        <li><strong>选老师看匹配度：</strong>高分老师未必教得好，训练初期师生高概率候选词的重合度决定了能不能学进去。</li>
+        <li><strong>防长回答失控：</strong>老师顺着重复上文给高概率会把重复越滚越长；用冻结参考模型限幅 + 混入完整示范（Stable-OPD）可稳住训练。</li>
+        <li><strong>怎么超越老师：</strong>结合可靠外部奖励、在同源老师变化方向上适度外推（G-OPD），或拼入参考答案/复盘经验做自蒸馏（OPSD）。</li>
+        <li><strong>工业界主流落地：</strong>大模型合流用“分科独立 RL + 多老师 OPD”（DeepSeek 缓存隐状态算全词表、MiMo 用采样词优势套 GRPO）；小模型迁移用“离线定格式 + 在线对齐 Logits”（Qwen3）。</li>
+      </ul>
+    </div>
+  </div>
+</footer>
+
+<script>
+(function () {
+  /* Scrollspy */
+  const navLinks = Array.from(document.querySelectorAll('#navLinks .nav-link'));
+  const secs = navLinks.map(a => document.querySelector(a.getAttribute('href')));
+  function spy() {
+    const y = window.scrollY + 130;
+    let active = 0;
+    secs.forEach((s, i) => { if (s && s.offsetTop <= y) active = i; });
+    navLinks.forEach((a, i) => a.classList.toggle('active', i === active));
+  }
+  window.addEventListener('scroll', spy, { passive: true });
+  spy();
+
+  /* Minimal Academic SVG Chart Helpers */
+  const FONT = 'font-family="Microsoft YaHei, PingFang SC, sans-serif"';
+
+  function frame(c) {
+    const W = c.w || 600, H = c.h || 265;
+    const defL = c.ylabel ? 64 : 46;
+    const m = Object.assign({ l: defL, r: 18, t: 16, b: c.xlabel ? 44 : 30 }, c.m || {});
+    const iw = W - m.l - m.r, ih = H - m.t - m.b;
+    const sx = v => m.l + (v - c.x[0]) / (c.x[1] - c.x[0]) * iw;
+    const sy = v => m.t + ih - (v - c.y[0]) / (c.y[1] - c.y[0]) * ih;
+
+    let s = `<svg viewBox="0 0 ${W} ${H}" width="100%" ${FONT}>`;
+    (c.bg || []).forEach(fn => { s += fn({ sx, sy, m, iw, ih, W, H }); });
+
+    (c.yticks || []).forEach(v => {
+      const yy = sy(v).toFixed(1);
+      s += `<line x1="${m.l}" x2="${m.l + iw}" y1="${yy}" y2="${yy}" stroke="#edf3ef"/>`;
+      s += `<text x="${m.l - 8}" y="${Number(yy) + 4}" text-anchor="end" font-size="11.8" fill="#63756c">${c.yfmt ? c.yfmt(v) : v}</text>`;
+    });
+
+    (c.xticks || []).forEach(v => {
+      const xx = sx(v).toFixed(1);
+      s += `<line x1="${xx}" x2="${xx}" y1="${m.t + ih}" y2="${m.t + ih + 4}" stroke="#9ab0a4"/>`;
+      s += `<text x="${xx}" y="${m.t + ih + 18}" text-anchor="middle" font-size="11.8" fill="#63756c">${c.xfmt ? c.xfmt(v) : v}</text>`;
+    });
+
+    s += `<rect x="${m.l}" y="${m.t}" width="${iw}" height="${ih}" fill="none" stroke="#b9cbc1" stroke-width="1.1"/>`;
+
+    if (c.xlabel) s += `<text x="${m.l + iw / 2}" y="${H - 7}" text-anchor="middle" font-size="12" font-weight="600" fill="#465a50">${c.xlabel}</text>`;
+    if (c.ylabel) s += `<text x="15" y="${m.t + ih / 2}" text-anchor="middle" font-size="12" font-weight="600" fill="#465a50" transform="rotate(-90 15 ${m.t + ih / 2})">${c.ylabel}</text>`;
+    return { s, sx, sy, m, iw, ih, W, H };
+  }
+
+  function marker(shape, x, y, color, r) {
+    r = r || 3.6;
+    if (shape === 'square') return `<rect x="${(x - r).toFixed(1)}" y="${(y - r).toFixed(1)}" width="${(2 * r).toFixed(1)}" height="${(2 * r).toFixed(1)}" fill="${color}"/>`;
+    if (shape === 'tri') return `<polygon points="${x.toFixed(1)},${(y - r - 1.2).toFixed(1)} ${(x - r - 1).toFixed(1)},${(y + r).toFixed(1)} ${(x + r + 1).toFixed(1)},${(y + r).toFixed(1)}" fill="${color}"/>`;
+    if (shape === 'diamond') return `<polygon points="${x.toFixed(1)},${(y - r - 1.8).toFixed(1)} ${(x + r + 1.8).toFixed(1)},${y.toFixed(1)} ${x.toFixed(1)},${(y + r + 1.8).toFixed(1)} ${(x - r - 1.8).toFixed(1)},${y.toFixed(1)}" fill="${color}"/>`;
+    if (shape === 'star') {
+      const p = [];
+      for (let i = 0; i < 10; i++) {
+        const a = Math.PI / 5 * i - Math.PI / 2;
+        const rr = i % 2 ? r * 0.95 : r * 2.15;
+        p.push((x + rr * Math.cos(a)).toFixed(1) + ',' + (y + rr * Math.sin(a)).toFixed(1));
+      }
+      return `<polygon points="${p.join(' ')}" fill="${color}"/>`;
+    }
+    return `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${r}" fill="${color}"/>`;
+  }
+
+  function lineChart(id, c) {
+    const el = document.getElementById(id);
+    if (!el) return;
+    const f = frame(c);
+    let s = f.s;
+    (c.hlines || []).forEach(h => {
+      s += `<line x1="${f.m.l}" x2="${f.m.l + f.iw}" y1="${f.sy(h.y).toFixed(1)}" y2="${f.sy(h.y).toFixed(1)}" stroke="${h.color}" stroke-width="1.5" stroke-dasharray="6 4"/>`;
+    });
+    (c.vlines || []).forEach(v => {
+      s += `<line x1="${f.sx(v.x).toFixed(1)}" x2="${f.sx(v.x).toFixed(1)}" y1="${f.m.t}" y2="${f.m.t + f.ih}" stroke="${v.color}" stroke-width="1.3" stroke-dasharray="4 3"/>`;
+    });
+    (c.series || []).forEach(se => {
+      const pts = se.pts.map(p => `${f.sx(p[0]).toFixed(1)},${f.sy(p[1]).toFixed(1)}`).join(' ');
+      s += `<polyline points="${pts}" fill="none" stroke="${se.color}" stroke-width="${se.width || 2.2}" ${se.dash ? 'stroke-dasharray="5 4"' : ''} stroke-linejoin="round"/>`;
+      if (se.marker) se.pts.forEach(p => { s += marker(se.marker, f.sx(p[0]), f.sy(p[1]), se.color, se.mr || 3.4); });
+    });
+    (c.notes || []).forEach(n => {
+      s += `<text x="${f.sx(n.x).toFixed(1)}" y="${f.sy(n.y).toFixed(1)}" font-size="${n.size || 11.8}" font-weight="700" fill="${n.color || '#465a50'}" text-anchor="${n.anchor || 'start'}">${n.text}</text>`;
+    });
+    el.innerHTML = s + '</svg>';
+  }
+
+  function barChart(id, c) {
+    const el = document.getElementById(id);
+    if (!el) return;
+    const n = c.cats.length;
+    const f = frame(Object.assign({}, c, { x: [0, n], xticks: [] }));
+    let s = f.s;
+    if (c.y[0] < 0) s += `<line x1="${f.m.l}" x2="${f.m.l + f.iw}" y1="${f.sy(0).toFixed(1)}" y2="${f.sy(0).toFixed(1)}" stroke="#7d9588" stroke-width="1.2"/>`;
+    const groups = c.series;
+    const gw = f.iw / n;
+    const bw = Math.min(44, gw * 0.68 / groups.length);
+    c.cats.forEach((cat, i) => {
+      const cx = f.m.l + gw * (i + 0.5);
+      groups.forEach((g, j) => {
+        const v = g.vals[i];
+        const x = cx - bw * groups.length / 2 + j * bw + 2;
+        const y0 = f.sy(Math.max(0, c.y[0])), y1 = f.sy(v);
+        const top = Math.min(y0, y1), hgt = Math.abs(y1 - y0);
+        const col = typeof g.color === 'function' ? g.color(v, i) : g.color;
+        s += `<rect x="${x.toFixed(1)}" y="${top.toFixed(1)}" width="${(bw - 4).toFixed(1)}" height="${Math.max(hgt, 1).toFixed(1)}" fill="${col}" rx="2.5"/>`;
+        const lab = g.fmt ? g.fmt(v) : v;
+        const ly = v >= 0 ? top - 6 : top + hgt + 14;
+        s += `<text x="${(x + (bw - 4) / 2).toFixed(1)}" y="${ly.toFixed(1)}" text-anchor="middle" font-size="12" font-weight="800" fill="${col}">${lab}</text>`;
+      });
+      s += `<text x="${cx.toFixed(1)}" y="${f.m.t + f.ih + 20}" text-anchor="middle" font-size="12.5" fill="#364940" font-weight="700">${cat}</text>`;
+    });
+    el.innerHTML = s + '</svg>';
+  }
+
+  function scatter(id, c) {
+    const el = document.getElementById(id);
+    if (!el) return;
+    const f = frame(c);
+    let s = f.s;
+    (c.extra || []).forEach(fn => { s += fn(f); });
+    c.pts.forEach(p => {
+      const x = f.sx(p.x), y = f.sy(p.y);
+      s += marker(p.shape || 'circle', x, y, p.color, p.r || 5.2);
+      s += `<text x="${(x + (p.dx || 10)).toFixed(1)}" y="${(y + (p.dy || 4)).toFixed(1)}" font-size="12.2" font-weight="700" fill="${p.color}" text-anchor="${p.anchor || 'start'}">${p.label}</text>`;
+    });
+    el.innerHTML = s + '</svg>';
+  }
+
+  let seed = 7;
+  const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+  const sampleFn = (x0, x1, step, fn) => {
+    const a = [];
+    for (let x = x0; x <= x1 + 1e-9; x += step) a.push([x, fn(x)]);
+    return a;
+  };
+
+  /* GKD 3 Scaling Plots */
+  const gkdXLabs = ['77M', '250M', '800M'];
+  function gkdPlot(id, cfg) {
+    lineChart(id, {
+      w: 320, h: 220, m: { l: 42, r: 14, t: 14, b: 34 },
+      x: [-0.25, 2.25], y: cfg.y, xticks: [0, 1, 2], xfmt: i => gkdXLabs[i], yticks: cfg.yticks,
+      hlines: [{ y: cfg.teacher, color: '#888888' }],
+      series: [
+        { color: '#e08b6b', dash: true, width: 1.7, marker: 'circle', pts: cfg.sft.map((v, i) => [i, v]) },
+        { color: '#6f8fc7', dash: true, width: 1.7, marker: 'square', pts: cfg.skd.map((v, i) => [i, v]) },
+        { color: '#68b8e3', dash: true, width: 1.7, marker: 'tri', pts: cfg.seq.map((v, i) => [i, v]) },
+        { color: '#07934a', width: 2.5, marker: 'star', mr: 3.3, pts: cfg.gkd.map((v, i) => [i, v]) }
+      ]
+    });
+  }
+  gkdPlot('chartGkdXsum', { y: [12.5, 23], yticks: [14, 18, 22], teacher: 22.0, sft: [13.5, 17.6, 19.6], skd: [14.1, 18.0, 20.1], seq: [15.4, 18.5, 20.6], gkd: [16.3, 18.9, 21.2] });
+  gkdPlot('chartGkdWmt',  { y: [25.2, 28.4], yticks: [25.5, 27.0, 28.0], teacher: 28.1, sft: [25.6, 27.0, 27.45], skd: [25.7, 27.2, 27.6], seq: [26.25, 27.3, 27.6], gkd: [26.45, 27.7, 27.85] });
+  gkdPlot('chartGkdGsm',  { y: [3, 32], yticks: [5, 15, 25, 30], teacher: 30.2, sft: [5.5, 10.6, 20.6], skd: [8.0, 15.0, 25.8], seq: [8.5, 16.5, 24.5], gkd: [11.2, 18.8, 29.3] });
+
+  /* JustRL Drop */
+  const xs = [];
+  for (let i = 0; i <= 620; i += 20) xs.push(i);
+  const p15 = [.54,.515,.46,.47,.375,.365,.38,.39,.365,.365,.375,.35,.36,.32,.36,.34,.355,.365,.32,.32,.365,.33,.35,.32,.31,.32,.32,.32,.31,.33,.31,.32];
+  const p7  = [.54,.535,.49,.48,.40,.395,.37,.36,.38,.38,.345,.325,.34,.33,.345,.345,.33,.32,.335,.335,.315,.345,.345,.32,.315,.35,.32,.335,.345,.325,.335,.315];
+  lineChart('chartJustRL', {
+    w: 1000, h: 270, x: [0, 620], y: [0.26, 0.58],
+    xticks: [0, 100, 200, 300, 400, 500, 600], yticks: [0.30, 0.36, 0.42, 0.48, 0.54],
+    yfmt: v => v.toFixed(2), xlabel: '训练步数', ylabel: 'AIME 2024 (avg@16)',
+    hlines: [{ y: 0.555, color: '#e68a2e' }, { y: 0.28, color: '#6a4fb3' }],
+    series: [
+      { color: '#6a4fb3', pts: xs.map((x, i) => [x, p15[i]]), marker: 'circle' },
+      { color: '#e68a2e', pts: xs.map((x, i) => [x, p7[i]]), marker: 'square' }
+    ]
+  });
+
+  /* FKL vs RKL Token Contribution */
+  const q = [0.60, 0.39, 0.01], p = [0.20, 0.30, 0.50], names = ['A', 'B', 'C'];
+  barChart('chartABC', {
+    w: 470, h: 255, y: [0, 0.72], yticks: [0, 0.2, 0.4, 0.6],
+    yfmt: v => Math.round(v * 100) + '%', cats: ['候选 A', '候选 B', '候选 C'],
+    series: [
+      { vals: q, color: '#4f86b7', fmt: v => Math.round(v * 100) + '%' },
+      { vals: p, color: '#07934a', fmt: v => Math.round(v * 100) + '%' }
+    ]
+  });
+
+  function setKL(k) {
+    document.querySelectorAll('#klBtns .seg-btn').forEach(b => b.classList.toggle('active', b.dataset.k === k));
+    const contrib = k === 'fkl'
+      ? q.map((qi, i) => qi * Math.log(qi / p[i]))
+      : p.map((pi, i) => pi * Math.log(pi / q[i]));
+    const total = contrib.reduce((a, b) => a + b, 0);
+    const maxIdx = contrib.indexOf(Math.max(...contrib));
+    document.getElementById('klContribTitle').textContent =
+      (k === 'fkl' ? 'Forward KL 各候选分项' : 'Reverse KL 各候选分项') + '（合计 ' + total.toFixed(2) + '）';
+    barChart('chartContrib', {
+      w: 470, h: 255, y: [-0.55, 2.35], yticks: [-0.5, 0, 0.5, 1.0, 1.5, 2.0],
+      yfmt: v => v.toFixed(1), cats: names.map(n => '候选 ' + n),
+      series: [{
+        vals: contrib,
+        color: (v, i) => i === maxIdx ? '#d9535f' : '#8fa69a',
+        fmt: v => (v >= 0 ? '+' : '') + v.toFixed(2)
+      }]
+    });
+    document.getElementById('klCaption').innerHTML = k === 'fkl'
+      ? '<strong>Forward KL：</strong>主要罚<strong>候选 A</strong>（老师给了 60%，学生只给 20%）；学生乱给 50% 的 C 因为老师权重只有 1%，基本不挨罚。'
+      : '<strong>Reverse KL：</strong>重罚<strong>候选 C</strong>（学生给了 50%，老师几乎不选），逼着学生先把老师不认可的词压下去。';
+  }
+  document.querySelectorAll('#klBtns .seg-btn').forEach(b => b.addEventListener('click', () => setKL(b.dataset.k)));
+  setKL('fkl');
+
+  /* Mode-covering vs Mode-seeking */
+  const gauss = (x, mu, sd) => Math.exp(-((x - mu) ** 2) / (2 * sd * sd));
+  const tgt = x => 0.10 * gauss(x, 1, 0.42) + 0.15 * gauss(x, 4, 0.42) + 0.37 * gauss(x, 8, 1.0);
+  const fk  = x => 0.072 * gauss(x, 4.8, 4.6);
+  const rk  = x => 0.49 * gauss(x, 8, 0.8);
+  lineChart('chartModes', {
+    w: 1000, h: 245, x: [-1, 12.5], y: [0, 0.53],
+    xticks: [0, 2.5, 5.0, 7.5, 10.0, 12.5], yticks: [0, 0.2, 0.4], yfmt: v => v.toFixed(1),
+    series: [
+      { color: '#4f86b7', pts: sampleFn(-1, 12.5, 0.05, tgt), width: 2.5 },
+      { color: '#e68a2e', pts: sampleFn(-1, 12.5, 0.05, fk), dash: true, width: 2.4 },
+      { color: '#07934a', pts: sampleFn(-1, 12.5, 0.05, rk), dash: true, width: 2.4 }
+    ]
+  });
+
+  /* Teacher Match & Overlap */
+  const s20 = [0, 20, 40, 60, 80, 100, 120, 140, 160, 180, 200];
+  lineChart('chartMatchAcc', {
+    w: 500, h: 250, x: [0, 200], y: [0, 0.41],
+    xticks: [0, 50, 100, 150, 200], yticks: [0, 0.1, 0.2, 0.3, 0.4],
+    yfmt: v => v.toFixed(1), xlabel: '训练步数',
+    hlines: [{ y: 0.372, color: '#e68a2e' }, { y: 0.348, color: '#6a4fb3' }],
+    series: [
+      { color: '#6a4fb3', marker: 'circle', pts: s20.map((x, i) => [x, [.05, .09, .10, .12, .135, .155, .202, .193, .190, .201, .197][i]]) },
+      { color: '#e68a2e', marker: 'square', pts: s20.map((x, i) => [x, [.05, .051, .073, .082, .105, .135, .142, .148, .152, .145, .151][i]]) }
+    ]
+  });
+
+  seed = 11;
+  const ovP = x => (x < 20 ? 0.665 + x * 0.0012 : x < 100 ? 0.692 : 0.684) + (rnd() - 0.5) * (x < 20 ? 0.038 : 0.012);
+  const ovO = x => {
+    let b;
+    if (x < 20) b = 0.585 + x * 0.0032;
+    else if (x < 35) b = 0.65 + (x - 20) * 0.0034;
+    else if (x < 60) b = 0.70 - (x - 35) * 0.0028;
+    else if (x < 75) b = 0.63;
+    else if (x < 85) b = 0.63 + (x - 75) * 0.0038;
+    else if (x < 100) b = 0.665;
+    else b = 0.66 + (x - 100) * 0.00022;
+    return b + (rnd() - 0.5) * 0.015;
+  };
+  lineChart('chartOverlap', {
+    w: 500, h: 250, x: [0, 200], y: [0.56, 0.72],
+    xticks: [0, 50, 100, 150, 200], yticks: [0.57, 0.61, 0.65, 0.69],
+    yfmt: v => v.toFixed(2), xlabel: '训练步数',
+    series: [
+      { color: '#e68a2e', pts: sampleFn(0, 200, 2, ovO), width: 1.6 },
+      { color: '#6a4fb3', pts: sampleFn(0, 200, 2, ovP), width: 1.7 }
+    ]
+  });
+
+  /* Overlap Subset Ablation */
+  lineChart('chartAblation', {
+    w: 500, h: 250, x: [0, 200], y: [0.26, 0.48],
+    xticks: [0, 50, 100, 150, 200], yticks: [0.28, 0.36, 0.44],
+    yfmt: v => v.toFixed(2), xlabel: '训练步数',
+    series: [
+      { color: '#8c9690', marker: 'tri', pts: s20.map((x, i) => [x, [.28, .32, .34, .335, .36, .37, .38, .378, .378, .432, .38][i]]) },
+      { color: '#c0392b', marker: 'square', pts: s20.map((x, i) => [x, [.28, .32, .35, .39, .412, .405, .432, .425, .45, .46, .455][i]]) },
+      { color: '#2f5d8a', marker: 'circle', pts: s20.map((x, i) => [x, [.28, .33, .375, .415, .405, .402, .435, .428, .435, .46, .465][i]]) }
+    ]
+  });
+
+  /* Teacher Continuation */
+  barChart('chartContinuation', {
+    w: 500, h: 310, y: [0, 0.42], yticks: [0, 0.1, 0.2, 0.3, 0.4],
+    yfmt: v => v.toFixed(1), cats: ['1K', '4K', '8K', '16K'],
+    xlabel: '保留的学生前缀长度', ylabel: '换老师续写的准确率增益',
+    series: [{ vals: [0.3659, 0.2709, 0.1522, 0.0237], color: '#4f86b7', fmt: v => '+' + (v * 100).toFixed(1) + '%' }]
+  });
+
+  /* Length Inflation */
+  seed = 3;
+  const trunc = x => x < 285 ? Math.min(0.7, Math.max(0.22, 0.42 + (rnd() - 0.5) * 0.26))
+    : x < 312 ? 0.45 + (x - 285) * 0.020 : Math.min(1.0, 0.975 + (rnd() - 0.5) * 0.04);
+  const rep = x => x < 285 ? (rnd() < 0.03 ? 0.01 : 0.002) : Math.max(0.08, 0.30 + (rnd() - 0.5) * 0.26);
+  lineChart('chartInflateRatio', {
+    w: 500, h: 162, m: { l: 64, r: 18, t: 12, b: 12 },
+    x: [0, 800], y: [0, 1.06], xticks: [], yticks: [0, 0.5, 1.0], yfmt: v => v.toFixed(1), ylabel: '比例',
+    vlines: [{ x: 285, color: '#d9535f' }],
+    series: [
+      { color: '#2f6fb0', pts: sampleFn(0, 800, 4, trunc), width: 1.35 },
+      { color: '#2f9e44', pts: sampleFn(0, 800, 4, rep), width: 1.35 }
+    ]
+  });
+
+  const accPts = [[0,.725],[40,.722],[80,.723],[120,.71],[150,.70],[180,.715],[210,.722],[240,.712],[270,.722],[290,.71],[310,.66],[340,.63],[380,.62],[420,.60],[460,.575],[500,.59],[540,.565],[560,.555],[600,.61],[640,.605],[680,.62],[720,.615],[760,.60],[800,.635]];
+  lineChart('chartInflateAcc', {
+    w: 500, h: 148, m: { l: 64, r: 18, t: 6, b: 40 },
+    x: [0, 800], y: [0.54, 0.745], xticks: [0, 200, 400, 600, 800], yticks: [0.56, 0.64, 0.72],
+    yfmt: v => v.toFixed(2), xlabel: '训练步数', ylabel: '准确率',
+    vlines: [{ x: 285, color: '#d9535f' }],
+    series: [{ color: '#e68a2e', pts: accPts, marker: 'circle', mr: 2.8, width: 1.8 }]
+  });
+
+  /* Stable-OPD */
+  function renderStable(mode) {
+    document.querySelectorAll('#stableBtns .seg-btn').forEach(b => b.classList.toggle('active', b.dataset.s === mode));
+    seed = mode === 'eval' ? 5 : 19;
+    if (mode === 'eval') {
+      document.getElementById('stableLeftTitle').textContent = '评测截断比例';
+      document.getElementById('stableRightTitle').textContent = '评测重复比例';
+      const evT = x => x < 470 ? 0.20 + (x > 150 && x < 450 ? 0.035 : 0) + (rnd() - 0.5) * 0.025
+        : x < 495 ? 0.25 + (x - 470) * 0.030 : 0.99 + (rnd() - 0.5) * 0.015;
+      const evTs = x => 0.19 + (rnd() - 0.5) * 0.025;
+      const evR = x => x < 470 ? 0.005 + (rnd() - 0.5) * 0.004
+        : x < 495 ? 0.05 + (x - 470) * 0.021 : 0.56 + x * 0.00007 + (rnd() - 0.5) * 0.045;
+      const evRs = x => 0.004 + (rnd() - 0.5) * 0.003;
+      lineChart('chartStableTrunc', {
+        w: 500, h: 215, x: [0, 800], y: [0, 1.06], xticks: [0, 200, 400, 600, 800], yticks: [0, 0.5, 1.0],
+        yfmt: v => v.toFixed(1), xlabel: '训练步数',
+        series: [{ color: '#2f6fb0', pts: sampleFn(0, 800, 10, evT), width: 1.9 }, { color: '#e68a2e', pts: sampleFn(0, 800, 10, evTs), width: 2.0 }]
+      });
+      lineChart('chartStableRep', {
+        w: 500, h: 215, x: [0, 800], y: [0, 0.70], xticks: [0, 200, 400, 600, 800], yticks: [0, 0.3, 0.6],
+        yfmt: v => v.toFixed(1), xlabel: '训练步数',
+        series: [{ color: '#2f6fb0', pts: sampleFn(0, 800, 10, evR), width: 1.9 }, { color: '#e68a2e', pts: sampleFn(0, 800, 10, evRs), width: 2.0 }]
+      });
+    } else {
+      document.getElementById('stableLeftTitle').textContent = '训练采样截断比例';
+      document.getElementById('stableRightTitle').textContent = '训练采样重复比例';
+      const roT = x => x < 440 ? 0.48 + (rnd() - 0.5) * 0.22 : x < 480 ? 0.52 + (x - 440) * 0.011 : 0.96 + (rnd() - 0.5) * 0.05;
+      const roTs = x => 0.37 + (rnd() - 0.5) * 0.16;
+      const roR = x => x < 450 ? Math.max(0, (rnd() - 0.42) * 0.03) : 0.22 + (rnd() - 0.5) * 0.18;
+      const roRs = x => Math.max(0, (rnd() - 0.45) * 0.012);
+      lineChart('chartStableTrunc', {
+        w: 500, h: 215, x: [0, 800], y: [0, 1.06], xticks: [0, 200, 400, 600, 800], yticks: [0, 0.5, 1.0],
+        yfmt: v => v.toFixed(1), xlabel: '训练步数',
+        series: [{ color: '#2f6fb0', pts: sampleFn(0, 800, 5, roT), width: 1.35 }, { color: '#e68a2e', pts: sampleFn(0, 800, 5, roTs), width: 1.35 }]
+      });
+      lineChart('chartStableRep', {
+        w: 500, h: 215, x: [0, 800], y: [0, 0.50], xticks: [0, 200, 400, 600, 800], yticks: [0, 0.2, 0.4],
+        yfmt: v => v.toFixed(1), xlabel: '训练步数',
+        series: [{ color: '#2f6fb0', pts: sampleFn(0, 800, 5, roR), width: 1.35 }, { color: '#e68a2e', pts: sampleFn(0, 800, 5, roRs), width: 1.5 }]
+      });
+    }
+  }
+  document.querySelectorAll('#stableBtns .seg-btn').forEach(b => b.addEventListener('click', () => renderStable(b.dataset.s)));
+  renderStable('eval');
+
+  /* GKD + RL on XSum */
+  scatter('chartXsum', {
+    w: 520, h: 285, x: [2.8, 9.3], y: [14, 48],
+    xticks: [3, 5, 7, 9], yticks: [15, 25, 35, 45], yfmt: v => v + '%',
+    xlabel: '摘要质量提升（ΔROUGE-2）', ylabel: '事实一致性提升',
+    bg: [f => `<rect x="${f.m.l}" y="${f.m.t}" width="${f.iw}" height="${(f.sy(17.2) - f.m.t).toFixed(1)}" fill="rgba(7,193,96,0.05)"/>`],
+    extra: [f => `<line x1="${f.m.l}" x2="${f.m.l + f.iw}" y1="${f.sy(17.2).toFixed(1)}" y2="${f.sy(17.2).toFixed(1)}" stroke="#6a4fb3" stroke-dasharray="5 4" opacity="0.7"/>`],
+    pts: [
+      { x: 3.15, y: 44.5, label: '纯 RL', color: '#7a5548', shape: 'square' },
+      { x: 3.55, y: 41.8, label: 'α=0.05', color: '#2f6fb0', shape: 'square' },
+      { x: 4.05, y: 33.2, label: 'α=0.1', color: '#e68a2e', shape: 'square' },
+      { x: 4.65, y: 26.0, label: 'α=0.25', color: '#07934a', shape: 'square' },
+      { x: 4.72, y: 21.6, label: 'α=0.5', color: '#d9535f', shape: 'square' },
+      { x: 8.75, y: 17.2, label: 'Teacher', color: '#6a4fb3', shape: 'star', dx: -8, dy: 18, anchor: 'end' }
+    ]
+  });
+
+  /* G-OPD Multi-Domain */
+  scatter('chartGopd', {
+    w: 520, h: 295, x: [43, 48.3], y: [59, 64],
+    xticks: [43, 44, 45, 46, 47, 48], yticks: [59, 60, 61, 62, 63, 64],
+    xlabel: '数学准确率（%）', ylabel: '代码准确率（%）',
+    bg: [f => `<rect x="${f.sx(46).toFixed(1)}" y="${f.m.t}" width="${(f.m.l + f.iw - f.sx(46)).toFixed(1)}" height="${(f.sy(61.2) - f.m.t).toFixed(1)}" fill="rgba(7,193,96,0.08)"/>`],
+    extra: [f => `<line x1="${f.sx(44.3).toFixed(1)}" y1="${f.sy(63.3).toFixed(1)}" x2="${f.sx(46.85).toFixed(1)}" y2="${f.sy(59.9).toFixed(1)}" stroke="#e8a3a3" stroke-width="2"/>`
+               + `<line x1="${f.sx(43).toFixed(1)}" x2="${f.sx(48.3).toFixed(1)}" y1="${f.sy(61.2).toFixed(1)}" y2="${f.sy(61.2).toFixed(1)}" stroke="#888" stroke-dasharray="4 4"/>`
+               + `<line x1="${f.sx(46).toFixed(1)}" x2="${f.sx(46).toFixed(1)}" y1="${f.m.t}" y2="${f.sy(59).toFixed(1)}" stroke="#888" stroke-dasharray="4 4"/>`],
+    pts: [
+      { x: 44.3, y: 60.8, label: 'SFT', color: '#6b9ac4', shape: 'square', dx: 0, dy: 19, anchor: 'middle' },
+      { x: 45.0, y: 62.6, label: 'ExPO', color: '#4d9086', shape: 'tri', dx: 0, dy: -11, anchor: 'middle' },
+      { x: 46.0, y: 61.2, label: '领域老师基准', color: '#555555', shape: 'circle', dx: -8, dy: -10, anchor: 'end' },
+      { x: 46.4, y: 60.6, label: 'OPD', color: '#6c7cb5', shape: 'diamond', dx: 8, dy: 18, anchor: 'start' },
+      { x: 47.7, y: 62.0, label: 'ExOPD', color: '#c24d75', shape: 'star', dx: 0, dy: -15, anchor: 'middle' }
+    ]
+  });
+
+  /* Interactive λ Bar */
+  const lamR = document.getElementById('lamRange');
+  const presets = Array.from(document.querySelectorAll('.lam-preset'));
+
+  function setLam(val) {
+    if (typeof val === 'number') lamR.value = val;
+    const L = parseFloat(lamR.value);
+    presets.forEach(btn => btn.classList.toggle('active', Math.abs(parseFloat(btn.dataset.v) - L) < 0.001));
+
+    const bA = 0.8, bB = 0.2, qA = 0.6, qB = 0.4;
+    const uA = bA * Math.pow(qA / bA, L);
+    const uB = bB * Math.pow(qB / bB, L);
+    const pa = uA / (uA + uB), pb = 1 - pa;
+
+    document.getElementById('lamVal').textContent = L.toFixed(2);
+    const A = document.getElementById('lamA'), B = document.getElementById('lamB');
+    A.style.width = (pa * 100).toFixed(1) + '%';
+    B.style.width = (pb * 100).toFixed(1) + '%';
+    A.textContent = Math.round(pa * 100) + '%';
+    B.textContent = Math.round(pb * 100) + '%';
+
+    let regime, text;
+    if (L === 0) {
+      regime = '等于参考模型';
+      text = 'λ = 0 时不向老师学习，保持参考模型原样。';
+    } else if (L < 1) {
+      regime = '奖励插值';
+      text = '0 &lt; λ &lt; 1：落在参考模型和老师之间，更新更保守。';
+    } else if (Math.abs(L - 1) < 1e-6) {
+      regime = '标准 OPD';
+      text = 'λ = 1：正好对应标准 Reverse KL 蒸馏，目标分布就是老师本身（A 60%、B 40%）。';
+    } else {
+      regime = 'ExOPD 外推';
+      text = 'λ &gt; 1：虽然老师表面上仍更常选 A，但它相对参考模型把 B 翻了一倍；继续放大这个趋势后，B 反而占到了多数。';
+    }
+    document.getElementById('lamLabel').textContent = regime;
+    document.getElementById('lamCaption').innerHTML = text;
+  }
+  lamR.addEventListener('input', () => setLam());
+  presets.forEach(btn => btn.addEventListener('click', () => setLam(parseFloat(btn.dataset.v))));
+  setLam(2);
+
+  /* Paper Original Figure Switchers */
+  document.querySelectorAll('[data-fig-tabs]').forEach(group => {
+    const key = group.dataset.figTabs;
+    const img = document.getElementById('img-' + key);
+    const cap = document.getElementById('cap-' + key);
+    const btns = Array.from(group.querySelectorAll('.seg-btn'));
+    btns.forEach(btn => {
+      btn.addEventListener('click', () => {
+        btns.forEach(b => b.classList.toggle('active', b === btn));
+        if (img) {
+          img.src = btn.dataset.src;
+          img.alt = btn.dataset.alt || '';
+          if (btn.dataset.maxw) img.style.maxWidth = btn.dataset.maxw;
+        }
+        if (cap && btn.dataset.cap) cap.innerHTML = btn.dataset.cap;
+      });
+    });
+  });
+})();
+</script>
+</body>
+</html>
